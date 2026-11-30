@@ -30,7 +30,7 @@ class CommissionFilter(filters.FilterSet):
         """
         if value or value is None:
             return queryset
-        return queryset.exclude(is_open_to_projects=False, commission_date__gte=timezone.localdate())
+        return queryset.exclude(is_open_to_projects=False, submission_date__gt=timezone.localdate())
 
     def filter_to_postpone_project(self, queryset, name, value):
         """
