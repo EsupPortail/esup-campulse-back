@@ -470,5 +470,33 @@
       "aside": "",
       "is_editable": false
     }
+  },
+  {
+    "model": "contents.content",
+    "pk": 37,
+    "fields": {
+      "code": "NOTIFICATION_FEEX_REJECTION",
+      "label": "PDF de notification de refus de subventionnement FEEX (Fonds Externe d'Exemple).",
+      "title": "Notification de refus FEEX (Fonds Externe d'Exemple)",
+      "header": "<p>{{ owner.name }}<br>{{ owner.address }}</p>",
+      "body": "<h1>Notification de refus</h1><p>Ville, le {{ date }}</p><p>Votre association a remis une demande de subvention concernant l'opération {{ project_name }} à la Commission d'Aide aux Projets Etudiants (CAPE) du {{ date_commission }}.</p><p>La Commission de subventionnement du FEEX de l'Université de Test a le regret de vous annoncer qu'elle ne peut donner une suite favorable à votre demande, pour le(s) motif(s) suivant(s) : </p><p><strong>{{ comment }}</strong></p>",
+      "footer": "<p><strong>Prénom NOM</strong><br><strong>Fonction</strong></p>",
+      "aside": "<p><strong>Prénom NOM</strong><br><strong>Fonction</strong></p><p><strong>Affaire suivie par</strong><br>Prénom NOM<br>Tél: 01.02.03.04.05<br>Mail: no-reply@mail.tld</p><p>Adresse</p>",
+      "is_editable": false
+    }
+  },
+  {
+    "model": "contents.content",
+    "pk": 38,
+    "fields": {
+      "code": "NOTIFICATION_FEEX_ATTRIBUTION",
+      "label": "PDF de notification de subventionnement FEEX (Fonds Externe d'Exemple).",
+      "title": "Notification d'attribution FEEX (Fonds Externe d'Exemple)",
+      "header": "<p>{{ owner.name }}<br>{{ owner.address }}</p>",
+      "body": "<h1>Notification d'attribution</h1><p>Strasbourg, le {{ date }}</p><p>Votre association a remis une demande de subvention concernant l'opération <strong>{{ project_name }}</strong> à la Commission d'Aide aux Projets Etudiants (CAPE) du {{ date_commission }}.</p><p>La Commission de subventionnement FEEX de l'Université de Test a le plaisir de vous annoncer qu'un montant de <strong>{{ amount_earned }} euros</strong> vous a été attribué.</p>",
+      "footer": "<p><strong>Prénom NOM</strong><br><strong>Fonction</strong></p>",
+      "aside": "<p><strong>Prénom NOM</strong><br><strong>Fonction</strong></p><p><strong>Affaire suivie par</strong><br>Prénom NOM<br>Tél: 01.02.03.04.05<br>Mail: no-reply@mail.tld</p><p>Adresse</p>",
+      "is_editable": false
+    }
   }
 ]

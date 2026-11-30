@@ -11,9 +11,9 @@ class RootViewsTests(TestCase):
         "associations_activityfield.json",
         "tests/associations_association.json",
         "tests/commissions_commission.json",
-        "commissions_fund.json",
-        "documents_document.json",
-        "institutions_institution.json",
+        "tests/commissions_fund.json",
+        "tests/documents_document.json",
+        "tests/institutions_institution.json",
         "institutions_institutioncomponent.json",
     ]
 
