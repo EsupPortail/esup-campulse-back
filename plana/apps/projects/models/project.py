@@ -1,8 +1,4 @@
 """Models describing projects."""
-import datetime
-
-from django.conf import settings
-from django.contrib.sites.shortcuts import get_current_site
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Sum, Count, Q
@@ -20,8 +16,6 @@ from plana.apps.projects.models.managers.visible_project_manager import (
 )
 from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
 from plana.apps.users.models.user import AssociationUser, User
-from plana.libs.mail_template.models import MailTemplate
-from plana.utils import send_mail
 
 
 class Project(models.Model):
@@ -324,6 +318,7 @@ class Project(models.Model):
         Checks if every pcf is_validated_by_admin has been defined, and update project status accordingly if so
         A project is considered ready for commission (validated) or not (rejected) when all pcf is_validated_by_admin have been set up
         """
+        from plana.apps.projects.notifications import send_project_status_update_notification
         stats = self.projectcommissionfund_set.aggregate(
             unchecked_admin_count=Count("id", filter=Q(is_validated_by_admin__isnull=True)),
             validated_admin_count=Count("id", filter=Q(is_validated_by_admin=True)),
@@ -333,46 +328,11 @@ class Project(models.Model):
         if stats["unchecked_admin_count"] > 0:
             return
 
-        current_site = get_current_site(request)
-        context = {
-            "site_domain": current_site.domain,
-            "site_name": current_site.name,
-            "project_name": self.name,
-            "fund_name": list(self.projectcommissionfund_set.filter(is_validated_by_admin=True).values_list("commission_fund__fund__name", flat=True)),
-        }
-        owner_data = self.get_project_owner_data()
-        bcc = []
-
-        if stats["validated_admin_count"] > 0:
-            new_status = self.ProjectStatus.PROJECT_VALIDATED
-            mail_code = "USER_OR_ASSOCIATION_PROJECT_CONFIRMATION"
-            commission = self.commission
-            context.update({
-                "commission_name": commission.name,
-                "commission_date": commission.commission_date,
-                "commission_scheduled_time": commission.scheduled_time,
-                "commission_location": f"{commission.building} - {commission.room} - {commission.address}"
-            })
-            # If commission is tomorrow, send a mail to member funds (global reminder already sent at this point)
-            if commission.commission_date == timezone.localdate() + datetime.timedelta(days=1):
-                bcc = commission.get_fund_members_emails()
-        else:
-            new_status = self.ProjectStatus.PROJECT_REJECTED
-            mail_code = "USER_OR_ASSOCIATION_PROJECT_REJECTION"
-            context["manager_email_address"] = ",".join(self.get_project_default_manager_emails())
-
+        new_status = self.ProjectStatus.PROJECT_VALIDATED if stats["validated_admin_count"] > 0 else self.ProjectStatus.PROJECT_REJECTED
         if self.project_status != new_status and self.can_transition_to_status(new_status):
             self.project_status = new_status
             self.save(update_fields=["project_status"])
-
-            template = MailTemplate.objects.get(code=mail_code)
-            send_mail(
-                from_=settings.DEFAULT_FROM_EMAIL,
-                to_=owner_data.get("email"),
-                bcc_=bcc,
-                subject=template.subject.replace("{{ site_name }}", context["site_name"]),
-                message=template.parse_vars(request.user, request, context),
-            )
+            send_project_status_update_notification(request, self)
 
     @property
     def commission(self):

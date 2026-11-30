@@ -180,10 +180,13 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
                 action_title="PROJECT_VALIDATED", action_user_id=request.user.pk, project_id=project.id
             )
             commission = Commission.objects.filter(commissionfund__projectcommissionfund__project=project).first()
-            fund = Fund.objects.filter(commissionfund__projectcommissionfund__project=project).first()
+            funds = Fund.objects.filter(
+                commissionfund__projectcommissionfund__project_id=project.pk,
+                commissionfund__projectcommissionfund__is_validated_by_admin=True
+            ).distinct().values_list("acronym", flat=True)
             validator_context.update({
                 "project_name": project.name,
-                "fund_name": fund.acronym,
+                "fund_name": ", ".join(funds),
                 "commission_name": commission.name,
                 "commission_date": commission.commission_date,
                 "commission_scheduled_time": commission.scheduled_time,
