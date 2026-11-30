@@ -116,4 +116,4 @@ class ProjectQuerySet(models.QuerySet):
                 default=Value(len(status_order)),
                 output_field=IntegerField(),
             )
-        ).order_by("status_priority", "manual_identifier")
+        ).order_by("status_priority", "manual_identifier", "pk")
