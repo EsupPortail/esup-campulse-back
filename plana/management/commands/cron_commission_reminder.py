@@ -41,7 +41,7 @@ class Command(BaseCommand):
                     "fund_name": ", ".join(funds),
                     "commission_name": commission.name,
                     "commission_date": commission.commission_date,
-                    "commission_scheduled_time": commission.scheduled_time,
+                    "commission_scheduled_time": commission.scheduled_time or "",
                     "commission_location": f"{commission.building} - {commission.room} - {commission.address}"
                 })
                 send_mail(
