@@ -96,10 +96,10 @@ class ProjectQuerySet(models.QuerySet):
         from plana.apps.projects.models import Project
         status_order = [
             Project.ProjectStatus.PROJECT_PROCESSING,
-            Project.ProjectStatus.PROJECT_DRAFT_PROCESSED,
-            Project.ProjectStatus.PROJECT_VALIDATED,
             Project.ProjectStatus.PROJECT_REVIEW_PROCESSING,
+            Project.ProjectStatus.PROJECT_DRAFT_PROCESSED,
             # (soon new status PROJECT_REVIEW_DRAFT_PROCESSED here)
+            Project.ProjectStatus.PROJECT_VALIDATED,
             Project.ProjectStatus.PROJECT_REVIEW_DRAFT,
             Project.ProjectStatus.PROJECT_REVIEW_VALIDATED,
             Project.ProjectStatus.PROJECT_CANCELED,

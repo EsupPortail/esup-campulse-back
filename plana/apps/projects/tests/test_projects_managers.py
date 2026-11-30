@@ -62,5 +62,5 @@ class ProjectQuerySetTestCase(TestCase):
         1 and 2 should be last because their status is not selected in priority queryset (PROJECT_DRAFT)
         """
         ordered_ids = list(Project.objects.all().order_by_project_statuses_manage().values_list("id", flat=True))
-        expected_ids = [3, 4, 10, 7, 8, 5, 6, 9, 1, 2]
+        expected_ids = [3, 4, 7, 8, 10, 5, 6, 9, 1, 2]
         self.assertEqual(ordered_ids, expected_ids)
