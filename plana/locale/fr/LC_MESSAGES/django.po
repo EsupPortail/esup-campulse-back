@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-23 11:00+0200\n"
+"POT-Creation-Date: 2026-12-03 11:25+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,14 +58,14 @@ msgstr "Détails"
 #: plana/apps/associations/models/activity_field.py:10
 #: plana/apps/associations/models/association.py:38
 #: plana/apps/associations/utils.py:15
-#: plana/apps/commissions/models/commission.py:15
+#: plana/apps/commissions/models/commission.py:16
 #: plana/apps/commissions/models/fund.py:13
 #: plana/apps/documents/models/document.py:79
 #: plana/apps/documents/models/document_upload.py:37
 #: plana/apps/institutions/models/institution.py:11
 #: plana/apps/institutions/models/institution_component.py:10
 #: plana/apps/projects/models/category.py:10
-#: plana/apps/projects/models/project.py:137
+#: plana/apps/projects/models/project.py:135
 msgid "Name"
 msgstr "Nom"
 
@@ -81,7 +81,7 @@ msgstr "Domaines d'activités"
 
 #: plana/apps/associations/models/association.py:39
 #: plana/apps/associations/utils.py:22 plana/apps/users/admin.py:25
-#: plana/apps/users/models/user.py:125
+#: plana/apps/users/models/user.py:139
 msgid "Email"
 msgstr "Courriel"
 
@@ -107,27 +107,28 @@ msgid "Current projects"
 msgstr "Projets en cours"
 
 #: plana/apps/associations/models/association.py:51
-#: plana/apps/users/models/user.py:128
+#: plana/apps/commissions/models/commission.py:21
+#: plana/apps/users/models/user.py:142
 msgid "Address"
 msgstr "Adresse"
 
 #: plana/apps/associations/models/association.py:52
-#: plana/apps/users/models/user.py:129
+#: plana/apps/users/models/user.py:143
 msgid "Zipcode"
 msgstr "Code postal"
 
 #: plana/apps/associations/models/association.py:53
-#: plana/apps/users/models/user.py:130
+#: plana/apps/users/models/user.py:144
 msgid "City"
 msgstr "Ville"
 
 #: plana/apps/associations/models/association.py:54
-#: plana/apps/users/models/user.py:131
+#: plana/apps/users/models/user.py:145
 msgid "Country"
 msgstr "Pays"
 
 #: plana/apps/associations/models/association.py:55
-#: plana/apps/users/models/user.py:132
+#: plana/apps/users/models/user.py:146
 #: plana/templates/pdf/exports/project_review_summary.html:109
 #: plana/templates/pdf/exports/project_review_summary.html:123
 #: plana/templates/pdf/exports/project_summary.html:100
@@ -178,7 +179,7 @@ msgid "Amount of members allowed"
 msgstr "Nombre de membres autorisés"
 
 #: plana/apps/associations/models/association.py:69
-#: plana/apps/users/models/user.py:133
+#: plana/apps/users/models/user.py:147
 msgid "Can submit projects"
 msgstr "Peut soumettre des projets"
 
@@ -217,7 +218,7 @@ msgstr "Date de la charte"
 
 #: plana/apps/associations/models/association.py:84
 #: plana/apps/history/models/history.py:47
-#: plana/apps/projects/models/project.py:174
+#: plana/apps/projects/models/project.py:172
 #: plana/apps/projects/models/project_comment.py:14
 msgid "Creation date"
 msgstr "Date de création"
@@ -251,30 +252,14 @@ msgstr "Composante"
 
 #: plana/apps/associations/models/association.py:116
 #: plana/apps/documents/models/document_upload.py:52
-#: plana/apps/projects/models/project.py:143 plana/apps/users/models/user.py:25
+#: plana/apps/projects/models/project.py:141 plana/apps/users/models/user.py:24
 msgid "Association"
 msgstr "Association"
 
 #: plana/apps/associations/models/association.py:117
-#: plana/apps/users/admin.py:188 plana/apps/users/models/user.py:137
+#: plana/apps/users/admin.py:188 plana/apps/users/models/user.py:151
 msgid "Associations"
 msgstr "Associations"
-
-#: plana/apps/associations/permissions.py:15
-msgid "Association not visible."
-msgstr "Association non visible"
-
-#: plana/apps/associations/permissions.py:24
-msgid "Association not enabled."
-msgstr "Association non activée."
-
-#: plana/apps/associations/permissions.py:30
-msgid "Association not public."
-msgstr "Association non publique."
-
-#: plana/apps/associations/permissions.py:52
-msgid "Can't delete an enabled association."
-msgstr "Une association activée ne peut être supprimée."
 
 #: plana/apps/associations/serializers/association.py:92
 msgid "Wrong media type for images."
@@ -334,8 +319,6 @@ msgstr ""
 "demandes de soumission de chartes."
 
 #: plana/apps/associations/serializers/association.py:289
-#, fuzzy
-#| msgid "Cannot change this project status anymore."
 msgid "Cannot set this charter status through the API."
 msgstr "Impossible de définir ce statut de charte via l'API."
 
@@ -343,17 +326,20 @@ msgstr "Impossible de définir ce statut de charte via l'API."
 msgid "URL for each thumbnail size"
 msgstr "Lien pour chaque taille de miniature"
 
-#: plana/apps/associations/views/association.py:175
+#: plana/apps/associations/views/association.py:137
+msgid "Can't delete an enabled association."
+msgstr "Une association activée ne peut être supprimée."
+
+#: plana/apps/associations/views/association.py:207
 msgid "Not allowed to edit this association."
 msgstr "Aucun droit d'éditer cette association."
 
-#: plana/apps/associations/views/association.py:184
-#: plana/apps/projects/views/project.py:481
+#: plana/apps/associations/views/association.py:216
+#: plana/apps/projects/serializers/project.py:197
 msgid "Choosing this status is not allowed."
 msgstr "Choisir ce statut n'est pas autorisé."
 
-#: plana/apps/associations/views/association.py:201
-#: plana/apps/projects/views/project.py:545
+#: plana/apps/associations/views/association.py:233
 #, python-brace-format
 msgid "Missing documents : {missing_documents_names_string}."
 msgstr "Documents manquants : {missing_documents_names_string}"
@@ -372,24 +358,48 @@ msgstr "Aucun droit de voir cette association."
 msgid "Funds"
 msgstr "Fonds"
 
-#: plana/apps/commissions/models/commission.py:12
+#: plana/apps/commissions/models/commission.py:13
 msgid "Project submission limit date"
 msgstr "Date de fin de soumission des projets"
 
-#: plana/apps/commissions/models/commission.py:13
+#: plana/apps/commissions/models/commission.py:14
 msgid "Commission date"
 msgstr "Date de commission"
 
-#: plana/apps/commissions/models/commission.py:14
+#: plana/apps/commissions/models/commission.py:15
 msgid "Is open to projects"
 msgstr "Peut recevoir des projets"
 
+#: plana/apps/commissions/models/commission.py:17
+msgid "Project edit deadline"
+msgstr "Date limite de modification des projets"
+
+#: plana/apps/commissions/models/commission.py:18
+msgid "Archived"
+msgstr "Archivé"
+
+#: plana/apps/commissions/models/commission.py:19
+msgid "Room"
+msgstr "Salle"
+
+#: plana/apps/commissions/models/commission.py:20
+msgid "Building"
+msgstr "Bâtiment"
+
+#: plana/apps/commissions/models/commission.py:22
+msgid "Scheduled time"
+msgstr "Horaire prévu"
+
 #: plana/apps/commissions/models/commission.py:23
+msgid "Additional information"
+msgstr "Informations complémentaires"
+
+#: plana/apps/commissions/models/commission.py:31
 #: plana/apps/commissions/models/commission_fund.py:12
 msgid "Commission"
 msgstr "Commission"
 
-#: plana/apps/commissions/models/commission.py:24
+#: plana/apps/commissions/models/commission.py:32
 msgid "Commissions"
 msgstr "Commissions"
 
@@ -424,30 +434,44 @@ msgstr "Chemin du template de rejet"
 msgid "Postpone template path"
 msgstr "Chemin du template de report"
 
-#: plana/apps/commissions/serializers/commission.py:23
-#: plana/apps/commissions/serializers/commission.py:48
+#: plana/apps/commissions/serializers/commission.py:47
+#: plana/apps/commissions/serializers/commission.py:100
 msgid "Commission name already taken."
 msgstr "Nom de commission déjà enregistré."
 
-#: plana/apps/commissions/serializers/commission.py:30
-#: plana/apps/commissions/serializers/commission.py:54
+#: plana/apps/commissions/serializers/commission.py:57
+#: plana/apps/commissions/serializers/commission.py:108
 msgid "Cannot create commission date taking place before today."
 msgstr "Impossible de créer une date de commission passée."
 
-#: plana/apps/commissions/serializers/commission.py:32
-#: plana/apps/commissions/serializers/commission.py:56
+#: plana/apps/commissions/serializers/commission.py:59
+#: plana/apps/commissions/serializers/commission.py:110
 msgid "Can't set submission date after commission date."
 msgstr "La date de soumission ne peut avoir lieu après la date de commission."
 
-#: plana/apps/commissions/serializers/commission_fund.py:19
+#: plana/apps/commissions/serializers/commission.py:62
+#: plana/apps/commissions/serializers/commission.py:114
+msgid "The edition date must be later than the submission date."
+msgstr ""
+"la date de dernière modification des projets doit être postérieure à la date "
+"de soumission."
+
+#: plana/apps/commissions/serializers/commission.py:64
+#: plana/apps/commissions/serializers/commission.py:116
+msgid "The edition date must be earlier than or equal to the commission date."
+msgstr ""
+"la date de dernière modification des projets doit être antérieure ou égale à "
+"la date de commission."
+
+#: plana/apps/commissions/serializers/commission_fund.py:21
 msgid "This commission is already linked to this fund."
 msgstr "Cette commission est déjà liée à ce fonds."
 
-#: plana/apps/commissions/views/commission.py:70
+#: plana/apps/commissions/views/commission.py:95
 msgid "Cannot delete commission taking place before today."
 msgstr "Impossible de supprimer une commission passée."
 
-#: plana/apps/commissions/views/commission.py:82
+#: plana/apps/commissions/views/commission.py:107
 msgid "Cannot delete commission date with linked projects."
 msgstr "Impossible de supprimer une date de commission avec des projets liés."
 
@@ -615,11 +639,13 @@ msgstr "Paramètres généraux"
 msgid "This content is not editable."
 msgstr "Ce contenu ne peut être modifié."
 
-#: plana/apps/documents/admin.py:78
+#: plana/apps/documents/admin.py:37
 msgid ""
 "Cannot update this document's process : some documents using it were already "
 "uploaded."
-msgstr "Impossible de modifier le processus de ce document : des documents ont déjà été téléversés pour ce modèle."
+msgstr ""
+"Impossible de modifier le processus de ce document : des documents ont déjà "
+"été téléversés pour ce modèle."
 
 #: plana/apps/documents/models/document.py:41
 msgid "Charter for Association"
@@ -684,7 +710,7 @@ msgid "Document Status"
 msgstr "Statut du Document"
 
 #: plana/apps/documents/models/document.py:119
-#: plana/apps/projects/models/project.py:175
+#: plana/apps/projects/models/project.py:173
 #: plana/apps/projects/models/project_comment.py:15
 msgid "Edition date"
 msgstr "Date de dernière mise à jour"
@@ -699,15 +725,15 @@ msgid "Documents"
 msgstr "Documents"
 
 #: plana/apps/documents/models/document_upload.py:45
-#: plana/apps/projects/models/project.py:142
+#: plana/apps/projects/models/project.py:140
 #: plana/apps/projects/models/project_comment.py:24
-#: plana/apps/users/models/user.py:24 plana/apps/users/models/user.py:67
-#: plana/apps/users/models/user.py:371
+#: plana/apps/users/models/user.py:23 plana/apps/users/models/user.py:81
+#: plana/apps/users/models/user.py:379
 msgid "User"
 msgstr "Utilisateur"
 
 #: plana/apps/documents/models/document_upload.py:58
-#: plana/apps/projects/models/project.py:342
+#: plana/apps/projects/models/project.py:360
 #: plana/apps/projects/models/project_category.py:12
 #: plana/apps/projects/models/project_comment.py:18
 #: plana/apps/projects/models/project_commission_fund.py:37
@@ -756,12 +782,12 @@ msgid "Not allowed to create a document for this fund."
 msgstr "Non autorisé à créer un document pour ce fonds."
 
 #: plana/apps/documents/views/document.py:117
-#: plana/apps/documents/views/document_upload.py:297
+#: plana/apps/documents/views/document_upload.py:305
 msgid "Not allowed to update a document for this institution."
 msgstr "Non autorisé à mettre à jour un document pour cet établissement."
 
 #: plana/apps/documents/views/document.py:127
-#: plana/apps/documents/views/document_upload.py:307
+#: plana/apps/documents/views/document_upload.py:315
 msgid "Not allowed to update a document for this fund."
 msgstr "Non autorisé à mettre à jour un document pour ce fonds."
 
@@ -770,7 +796,7 @@ msgid "Not allowed to update a document with this process type."
 msgstr "Non autorisé à modifier un document avec ce type de processus."
 
 #: plana/apps/documents/views/document.py:143
-#: plana/apps/documents/views/document_upload.py:171
+#: plana/apps/documents/views/document_upload.py:179
 msgid "Wrong media type for this document."
 msgstr "Mauvais format de document."
 
@@ -794,27 +820,36 @@ msgstr "Document de projet non autorisé pour ce processus."
 msgid "Not allowed to upload documents for this project."
 msgstr "Non autorisé à ajouter un document pour ce projet."
 
-#: plana/apps/documents/views/document_upload.py:128
+#: plana/apps/documents/views/document_upload.py:118
+#: plana/apps/documents/views/document_upload.py:373
+#: plana/apps/projects/serializers/project.py:189
+#: plana/apps/projects/serializers/project_commission_fund.py:69
+#: plana/apps/projects/views/project.py:383
+msgid "Edition date for this commission is gone."
+msgstr ""
+"La date limite de modification des projets pour cette commission est passée."
+
+#: plana/apps/documents/views/document_upload.py:136
 msgid "Not allowed to post documents if not president."
 msgstr "Non autorisé à ajouter un document si non président."
 
-#: plana/apps/documents/views/document_upload.py:138
+#: plana/apps/documents/views/document_upload.py:146
 msgid "Not allowed to upload documents with this user."
 msgstr "Non autorisé à ajouter un document avec cet utilisateur."
 
-#: plana/apps/documents/views/document_upload.py:144
+#: plana/apps/documents/views/document_upload.py:152
 msgid "Not allowed to validate documents."
 msgstr "Non autorisé à valider des documents."
 
-#: plana/apps/documents/views/document_upload.py:150
+#: plana/apps/documents/views/document_upload.py:158
 msgid "A document upload can only have one affectation."
 msgstr "Un document ne peut être affecté qu'à une personne ou association."
 
-#: plana/apps/documents/views/document_upload.py:156
+#: plana/apps/documents/views/document_upload.py:164
 msgid "No user or association specified in the new document upload."
 msgstr "Le document n'est affecté à aucune personne ou association."
 
-#: plana/apps/documents/views/document_upload.py:162
+#: plana/apps/documents/views/document_upload.py:170
 msgid ""
 "Unable to upload an additional copy for this document type : limit already "
 "reached."
@@ -822,12 +857,13 @@ msgstr ""
 "Impossible d'ajouter un exemplaire pour ce type de document : la limite est "
 "déjà atteinte."
 
-#: plana/apps/documents/views/document_upload.py:266
-#: plana/apps/documents/views/document_upload.py:484
+#: plana/apps/documents/views/document_upload.py:274
+#: plana/apps/documents/views/document_upload.py:500
 msgid "Not allowed to retrieve this uploaded document."
 msgstr "Non autorisé à récupérer ce document."
 
-#: plana/apps/documents/views/document_upload.py:365
+#: plana/apps/documents/views/document_upload.py:366
+#: plana/apps/documents/views/document_upload.py:381
 msgid "Not allowed to delete this uploaded document."
 msgstr "Non autorisé à supprimer ce document."
 
@@ -928,7 +964,7 @@ msgstr "Activer toutes les catégories sélectionnées"
 msgid "Disable all selected Categories"
 msgstr "Désactiver toutes les catégories sélectionnées"
 
-#: plana/apps/projects/admin.py:81 plana/apps/projects/models/project.py:146
+#: plana/apps/projects/admin.py:81 plana/apps/projects/models/project.py:144
 msgid "Association User"
 msgstr "Membre d'association"
 
@@ -941,169 +977,169 @@ msgstr "Fonds de Commission lié à un projet"
 msgid "Category"
 msgstr "Catégorie"
 
-#: plana/apps/projects/models/project.py:29
+#: plana/apps/projects/models/project.py:27
 msgid "Project Draft"
 msgstr "Projet en Brouillon"
 
-#: plana/apps/projects/models/project.py:30
+#: plana/apps/projects/models/project.py:28
 msgid "Project Draft Processed"
 msgstr "Projet en Brouillon mais traité"
 
-#: plana/apps/projects/models/project.py:31
+#: plana/apps/projects/models/project.py:29
 msgid "Project Processing"
 msgstr "Projet en Traitement"
 
-#: plana/apps/projects/models/project.py:32
+#: plana/apps/projects/models/project.py:30
 msgid "Project Rejected"
 msgstr "Projet Rejeté"
 
-#: plana/apps/projects/models/project.py:33
+#: plana/apps/projects/models/project.py:31
 msgid "Project Validated"
 msgstr "Projet Validé"
 
-#: plana/apps/projects/models/project.py:34
+#: plana/apps/projects/models/project.py:32
 msgid "Project Review Draft"
 msgstr "Bilan de Projet en Brouillon"
 
-#: plana/apps/projects/models/project.py:35
+#: plana/apps/projects/models/project.py:33
 msgid "Project Review Processing"
 msgstr "Bilan de Projet en Traitement"
 
-#: plana/apps/projects/models/project.py:36
+#: plana/apps/projects/models/project.py:34
 msgid "Project Review Validated"
 msgstr "Bilan de Projet validé"
 
-#: plana/apps/projects/models/project.py:37
+#: plana/apps/projects/models/project.py:35
 msgid "Project Canceled"
 msgstr "Projet Annulé"
 
-#: plana/apps/projects/models/project.py:138
+#: plana/apps/projects/models/project.py:136
 msgid "Manual identifier"
 msgstr "Identifiant manuel"
 
-#: plana/apps/projects/models/project.py:139
+#: plana/apps/projects/models/project.py:137
 msgid "Planned start date"
 msgstr "Date de début prévue"
 
-#: plana/apps/projects/models/project.py:140
+#: plana/apps/projects/models/project.py:138
 msgid "Planned end date"
 msgstr "Date de fin prévue"
 
-#: plana/apps/projects/models/project.py:141
+#: plana/apps/projects/models/project.py:139
 msgid "Planned location"
 msgstr "Lieu prévu"
 
-#: plana/apps/projects/models/project.py:150
+#: plana/apps/projects/models/project.py:148
 msgid "Partner association"
 msgstr "Association co-porteuse"
 
-#: plana/apps/projects/models/project.py:151
+#: plana/apps/projects/models/project.py:149
 msgid "Budget on previous edition"
 msgstr "Budget de l'édition précédente"
 
-#: plana/apps/projects/models/project.py:152
+#: plana/apps/projects/models/project.py:150
 msgid "Target audience"
 msgstr "Public visé"
 
-#: plana/apps/projects/models/project.py:153
+#: plana/apps/projects/models/project.py:151
 msgid "Amount of students in target audience"
 msgstr "Nombre d'étudiants dans le public visé"
 
-#: plana/apps/projects/models/project.py:155
+#: plana/apps/projects/models/project.py:153
 msgid "Amount of all people in target audience"
 msgstr "Nombre de personnes au total dans le public visé"
 
-#: plana/apps/projects/models/project.py:157
+#: plana/apps/projects/models/project.py:155
 msgid "Amount of money asked for each person"
 msgstr "Quantité d'argent demandée par personne"
 
-#: plana/apps/projects/models/project.py:158
+#: plana/apps/projects/models/project.py:156
 msgid "Amount of money asked for a student"
 msgstr "Quantité d'argent demandée par étudiant"
 
-#: plana/apps/projects/models/project.py:160
+#: plana/apps/projects/models/project.py:158
 msgid "Amount of money needed by person"
 msgstr "Quantité d'argent nécessaire par personne"
 
-#: plana/apps/projects/models/project.py:162
+#: plana/apps/projects/models/project.py:160
 msgid "Goals"
 msgstr "Objectifs"
 
-#: plana/apps/projects/models/project.py:163
+#: plana/apps/projects/models/project.py:161
 msgid "Summary"
 msgstr "Résumé"
 
-#: plana/apps/projects/models/project.py:164
+#: plana/apps/projects/models/project.py:162
 msgid "Planned activites"
 msgstr "Activités prévues"
 
-#: plana/apps/projects/models/project.py:165
+#: plana/apps/projects/models/project.py:163
 msgid "Planned prevention and safety actions"
 msgstr "Actions de prévention et de sécurité prévues"
 
-#: plana/apps/projects/models/project.py:166
+#: plana/apps/projects/models/project.py:164
 #: plana/templates/pdf/exports/project_summary.html:227
 msgid "Marketing campaign"
 msgstr "Campagne de communication"
 
-#: plana/apps/projects/models/project.py:167
+#: plana/apps/projects/models/project.py:165
 msgid "Sustainable development"
 msgstr ""
 "Actions en rapport avec le DDRS (Développement Durable et Responsabilité "
 "Sociétale)"
 
-#: plana/apps/projects/models/project.py:169
+#: plana/apps/projects/models/project.py:167
 msgid "Project Status"
 msgstr "Statut du Projet"
 
-#: plana/apps/projects/models/project.py:176
+#: plana/apps/projects/models/project.py:174
 msgid "Processing date"
 msgstr "Date de dépôt de projet"
 
-#: plana/apps/projects/models/project.py:177
+#: plana/apps/projects/models/project.py:175
 #: plana/templates/pdf/exports/project_review_summary.html:53
 msgid "Outcome"
 msgstr "Dépenses"
 
-#: plana/apps/projects/models/project.py:178
+#: plana/apps/projects/models/project.py:176
 #: plana/templates/pdf/exports/project_review_summary.html:55
 msgid "Income"
 msgstr "Recettes"
 
-#: plana/apps/projects/models/project.py:179
+#: plana/apps/projects/models/project.py:177
 msgid "Real start date"
 msgstr "Date de début réelle"
 
-#: plana/apps/projects/models/project.py:180
+#: plana/apps/projects/models/project.py:178
 msgid "Real end date"
 msgstr "Date de fin réelle"
 
-#: plana/apps/projects/models/project.py:181
+#: plana/apps/projects/models/project.py:179
 msgid "Real location"
 msgstr "Lieu réel"
 
-#: plana/apps/projects/models/project.py:182
+#: plana/apps/projects/models/project.py:180
 msgid "Review (amount of students, partnerships, ...)"
 msgstr "Bilan (nombre d'étudiants, partenariats, ...)"
 
-#: plana/apps/projects/models/project.py:183
+#: plana/apps/projects/models/project.py:181
 msgid "Impact on students"
 msgstr "Impact sur les étudiants"
 
-#: plana/apps/projects/models/project.py:184
+#: plana/apps/projects/models/project.py:182
 msgid "Description (activities done, changes from planning, ...)"
 msgstr ""
 "Description (activités réalisées, changements par rapport au planning, ...)"
 
-#: plana/apps/projects/models/project.py:185
+#: plana/apps/projects/models/project.py:183
 msgid "Difficulties"
 msgstr "Difficultés"
 
-#: plana/apps/projects/models/project.py:186
+#: plana/apps/projects/models/project.py:184
 msgid "Improvements"
 msgstr "Améliorations"
 
-#: plana/apps/projects/models/project.py:343
+#: plana/apps/projects/models/project.py:361
 msgid "Projects"
 msgstr "Projets"
 
@@ -1154,7 +1190,7 @@ msgid "Amount earned"
 msgstr "Montant obtenu"
 
 #: plana/apps/projects/models/project_commission_fund.py:50
-#: plana/apps/users/models/user.py:29
+#: plana/apps/users/models/user.py:28
 msgid "Is validated by admin"
 msgstr "Est validé par l'équipe d'administration"
 
@@ -1166,7 +1202,39 @@ msgstr "Dernier fichier de notification"
 msgid "Projects commissions funds"
 msgstr "Fonds de Commissions liés à des projets"
 
-#: plana/apps/projects/serializers/project.py:167
+#: plana/apps/projects/notifications.py:189
+#: plana/management/commands/cron_commission_reminder.py:39
+#, python-brace-format
+msgid "From {commission_scheduled_time}"
+msgstr "À partir de {commission_scheduled_time}"
+
+#: plana/apps/projects/serializers/project.py:182
+msgid "A project must be linked to a commission to update its status."
+msgstr ""
+"Un projet doit être relié à une commission pour pouvoir mettre à jour son "
+"statut."
+
+#: plana/apps/projects/serializers/project.py:192
+#: plana/apps/projects/views/project_commission_fund.py:137
+msgid "Submission date for this commission is gone."
+msgstr "La date de soumission de projet pour cette commission est passée."
+
+#: plana/apps/projects/serializers/project.py:201
+msgid "Cannot change this project status anymore."
+msgstr "Il n'est plus possible de changer le statut de ce projet."
+
+#: plana/apps/projects/serializers/project.py:205
+msgid "Transition this project status to the one selected is not allowed."
+msgstr ""
+"Passer du statut de projet actuel à celui sélectionné n'est pas autorisé."
+
+#: plana/apps/projects/serializers/project.py:210
+#, fuzzy, python-brace-format
+#| msgid "Missing documents : {missing_documents_names}."
+msgid "Missing documents : {missing_documents_names}."
+msgstr "Documents manquants : {missing_documents_names_string}"
+
+#: plana/apps/projects/serializers/project.py:264
 msgid "The selected commission is not eligible for this project postpone."
 msgstr "La commission sélectionnée n'est pas éligible au report de ce projet."
 
@@ -1186,61 +1254,57 @@ msgstr "Un projet ne peut pas être lié à une catégorie inactive."
 msgid "Cannot manage comments on a validated project/review."
 msgstr "Impossible de gérer les commentaires d'un projet/bilan validé."
 
-#: plana/apps/projects/serializers/project_commission_fund.py:44
+#: plana/apps/projects/serializers/project_commission_fund.py:53
 msgid "Cannot setup an admin validation and an amount earned at the same time."
 msgstr ""
-"Impossible d'effectuer une validation du fonds demandé et une attribution simultanément."
+"Impossible d'effectuer une validation du fonds demandé et une attribution "
+"simultanément."
 
-#: plana/apps/projects/serializers/project_commission_fund.py:51
+#: plana/apps/projects/serializers/project_commission_fund.py:60
 msgid "Not allowed to update bearer fields for this project's commission."
 msgstr ""
 "Non autorisé à mettre à jour les champs du porteur pour cette commission."
 
-#: plana/apps/projects/serializers/project_commission_fund.py:56
+#: plana/apps/projects/serializers/project_commission_fund.py:65
 msgid "Not allowed to update validator fields for this project's commission."
 msgstr ""
 "Non autorisé à mettre à jour les champs du validateur pour cette commission."
 
-#: plana/apps/projects/serializers/project_commission_fund.py:61
-#: plana/apps/projects/views/project_commission_fund.py:137
-msgid "Submission date for this commission is gone."
-msgstr "La date de soumission de projet pour cette commission est passée."
-
-#: plana/apps/projects/views/project.py:162
+#: plana/apps/projects/views/project.py:146
 msgid "User not allowed to create a new project for this association."
 msgstr "Utilisateur non autorisé à créer un projet pour cette association."
 
-#: plana/apps/projects/views/project.py:167
+#: plana/apps/projects/views/project.py:151
 msgid "User not allowed in this association."
 msgstr "Utilisateur non autorisé dans cette association."
 
-#: plana/apps/projects/views/project.py:172
+#: plana/apps/projects/views/project.py:156
 msgid "Association not allowed to create a new project."
 msgstr "Association non autorisée à créer un nouveau projet."
 
-#: plana/apps/projects/views/project.py:188
+#: plana/apps/projects/views/project.py:172
 msgid "User not allowed to create a new project."
 msgstr "Utilisateur non autorisé à créer un nouveau projet."
 
-#: plana/apps/projects/views/project.py:201
+#: plana/apps/projects/views/project.py:185
 msgid "A project can only have one affectation."
 msgstr "Un projet ne peut être affecté qu'à une personne ou association."
 
-#: plana/apps/projects/views/project.py:211
+#: plana/apps/projects/views/project.py:195
 msgid "Missing affectation of the new project."
 msgstr "Le projet n'est affecté à aucune personne ou association."
 
-#: plana/apps/projects/views/project.py:221
-#: plana/apps/projects/views/project.py:356
+#: plana/apps/projects/views/project.py:205
+#: plana/apps/projects/views/project.py:350
 msgid "Cannot add a user from an association."
 msgstr "Impossible d'ajouter un utilisateur d'association."
 
-#: plana/apps/projects/views/project.py:232
-#: plana/apps/projects/views/project.py:367
+#: plana/apps/projects/views/project.py:216
+#: plana/apps/projects/views/project.py:361
 msgid "Link between association and user does not exist."
 msgstr "Le lien entre l'utilisateur et l'association n'existe pas."
 
-#: plana/apps/projects/views/project.py:242
+#: plana/apps/projects/views/project.py:226
 #: plana/apps/projects/views/project.py:393
 msgid ""
 "Number of students in audience cannot exceed number of all people in "
@@ -1249,31 +1313,30 @@ msgstr ""
 "Le nombre d'étudiants dans le public attendu ne peut être supérieur au "
 "nombre total de personnes attendues."
 
-#: plana/apps/projects/views/project.py:253
+#: plana/apps/projects/views/project.py:237
 #: plana/apps/projects/views/project.py:404
 msgid "Can't set planned start date after planned end date."
 msgstr "La date de début de projet ne peut avoir lieu après la date de fin."
 
-#: plana/apps/projects/views/project.py:304
-#: plana/apps/projects/views/project.py:317
+#: plana/apps/projects/views/project.py:298
+#: plana/apps/projects/views/project.py:311
 #: plana/apps/projects/views/project_export.py:50
 #: plana/apps/projects/views/project_export.py:132
 #: plana/apps/projects/views/project_review.py:54
 msgid "Not allowed to retrieve this project."
 msgstr "Non autorisé à récupérer ce projet."
 
-#: plana/apps/projects/views/project.py:341
-#: plana/apps/projects/views/project.py:467
+#: plana/apps/projects/views/project.py:335
 #: plana/apps/projects/views/project_commission_fund.py:105
 #: plana/apps/projects/views/project_review.py:84
 msgid "Not allowed to update this project."
 msgstr "Non autorisé à mettre à jour ce projet."
 
-#: plana/apps/projects/views/project.py:350
+#: plana/apps/projects/views/project.py:344
 msgid "Project is not a draft that can be edited."
 msgstr "Le projet n'est pas un brouillon pouvant être modifié."
 
-#: plana/apps/projects/views/project.py:383
+#: plana/apps/projects/views/project.py:376
 msgid "Project is linked to expired commissions."
 msgstr "Ce projet est lié à des commissions passées."
 
@@ -1285,19 +1348,7 @@ msgstr "Non autorisé à supprimer ce projet."
 msgid "Cannot delete a non-draft project."
 msgstr "Impossible de supprimer un projet non-brouillon."
 
-#: plana/apps/projects/views/project.py:488
-msgid "Cannot change this project status anymore."
-msgstr "Il n'est plus possible de changer le statut de ce projet."
-
-#: plana/apps/projects/views/project.py:496
-msgid "Cannot rollback to a previous status."
-msgstr "Un projet ne peut revenir à un état précédent."
-
-#: plana/apps/projects/views/project.py:504
-msgid "Wrong status process."
-msgstr "Mauvais statut de projet."
-
-#: plana/apps/projects/views/project.py:659
+#: plana/apps/projects/views/project.py:491
 msgid "Project successfully postponed to the new commission."
 msgstr "Projet reporté à la nouvelle commission avec succès."
 
@@ -1332,7 +1383,7 @@ msgstr "Ce projet est déjà proposé à ce fonds de commission."
 msgid "Cannot submit a project to multiple commissions."
 msgstr "Non autorisé à proposer un projet pour plusieurs commissions."
 
-#: plana/apps/projects/views/project_commission_fund.py:198
+#: plana/apps/projects/views/project_commission_fund.py:197
 msgid "Not allowed to retrieve this project commission funds."
 msgstr ""
 "Non autorisé à récupérer les liens entre ce projet et ses fonds de "
@@ -1350,11 +1401,11 @@ msgstr "Le bilan de projet n'est pas un brouillon pouvant être modifié."
 msgid "Can't set start date after end date."
 msgstr "La date de début de projet ne peut avoir lieu après la date de fin."
 
-#: plana/apps/users/admin.py:26 plana/apps/users/models/user.py:126
+#: plana/apps/users/admin.py:26 plana/apps/users/models/user.py:140
 msgid "First name"
 msgstr "Prénom"
 
-#: plana/apps/users/admin.py:27 plana/apps/users/models/user.py:127
+#: plana/apps/users/admin.py:27 plana/apps/users/models/user.py:141
 msgid "Last name"
 msgstr "Nom de famille"
 
@@ -1386,7 +1437,7 @@ msgstr "Est superutilisateur"
 msgid "Is Manager General"
 msgstr "Est Gestionnaire Général"
 
-#: plana/apps/users/admin.py:182 plana/apps/users/models/user.py:140
+#: plana/apps/users/admin.py:182 plana/apps/users/models/user.py:154
 msgid "Groups"
 msgstr "Groupes"
 
@@ -1398,63 +1449,63 @@ msgstr "A une adresse email validée"
 msgid "Is CAS user"
 msgstr "Est utilisateur CAS"
 
-#: plana/apps/users/models/user.py:26
+#: plana/apps/users/models/user.py:25
 msgid "Is president"
 msgstr "Dirige l'association"
 
-#: plana/apps/users/models/user.py:27
+#: plana/apps/users/models/user.py:26
 msgid "Can be president from"
 msgstr "Peut diriger l'association de"
 
-#: plana/apps/users/models/user.py:28
+#: plana/apps/users/models/user.py:27
 msgid "Can be president to"
 msgstr "Peut diriger l'association à"
 
-#: plana/apps/users/models/user.py:30
+#: plana/apps/users/models/user.py:29
 msgid "Is vice president"
 msgstr "Est vice-président"
 
-#: plana/apps/users/models/user.py:31
+#: plana/apps/users/models/user.py:30
 msgid "Is secretary"
 msgstr "Est secrétaire"
 
-#: plana/apps/users/models/user.py:32
+#: plana/apps/users/models/user.py:31
 msgid "Is treasurer"
 msgstr "Est trésorier"
 
-#: plana/apps/users/models/user.py:38
+#: plana/apps/users/models/user.py:52
 msgid "User Association"
 msgstr "Association de l'utilisateur"
 
-#: plana/apps/users/models/user.py:39
+#: plana/apps/users/models/user.py:53
 msgid "Users Associations"
 msgstr "Associations des utilisateurs"
 
-#: plana/apps/users/models/user.py:76
+#: plana/apps/users/models/user.py:90
 msgid "User Institution Fund Groups"
 msgstr "Groupes-établissements-fonds de l'utilisateur"
 
-#: plana/apps/users/models/user.py:77
+#: plana/apps/users/models/user.py:91
 msgid "Users Institution Fund Groups"
 msgstr "Groupes-établissements-fonds des utilisateurs"
 
-#: plana/apps/users/models/user.py:134
+#: plana/apps/users/models/user.py:148
 msgid "Password last change date"
 msgstr "Date de dernier changement du mot de passe"
 
-#: plana/apps/users/models/user.py:135
+#: plana/apps/users/models/user.py:149
 msgid "Is validated by administrator"
 msgstr "Est validé par l'équipe d'administration"
 
-#: plana/apps/users/models/user.py:136
+#: plana/apps/users/models/user.py:150
 msgid "Is student"
 msgstr "Est étudiant"
 
-#: plana/apps/users/models/user.py:372
+#: plana/apps/users/models/user.py:380
 msgid "Users"
 msgstr "Utilisateurs"
 
-#: plana/apps/users/serializers/association_user.py:55
+#: plana/apps/users/serializers/association_user.py:56
 #: plana/apps/users/serializers/user.py:328
 #: plana/apps/users/serializers/user.py:409
 msgid "The selected association is not enabled for new applications."
@@ -1462,18 +1513,18 @@ msgstr ""
 "L'association sélectionnée n'est pas autorisée à recevoir de nouvelles "
 "demandes d'adhésion sur la plateforme."
 
-#: plana/apps/users/serializers/association_user.py:58
+#: plana/apps/users/serializers/association_user.py:59
 #: plana/apps/users/serializers/user.py:321
 msgid "The user hasn't any group that can have associations."
 msgstr "L'utilisateur n'a aucun groupe pouvant avoir des associations."
 
-#: plana/apps/users/serializers/association_user.py:61
+#: plana/apps/users/serializers/association_user.py:62
 #: plana/apps/users/serializers/user.py:332
 #: plana/apps/users/serializers/user.py:413
 msgid "Too many users in association."
 msgstr "Trop d'utilisateurs dans l'association."
 
-#: plana/apps/users/serializers/association_user.py:64
+#: plana/apps/users/serializers/association_user.py:65
 #: plana/apps/users/serializers/user.py:340
 #: plana/apps/users/serializers/user.py:421
 msgid "President already in association."
@@ -1761,6 +1812,14 @@ msgstr "Mot de passe : {password}"
 msgid "Expired accounts policy."
 msgstr "Politique d'expiration des comptes."
 
+#: plana/management/commands/cron_archive_commissions.py:15
+msgid ""
+"Archives all past commissions with only finished projects, and past "
+"commissions without projects at all."
+msgstr ""
+"Archive toutes les commissions passées contenant uniquement des projets "
+"terminés, ainsi que les commissions passées ne contenant aucun projet."
+
 #: plana/management/commands/cron_association_expiration.py:34
 msgid "Checks statuses of associations charters."
 msgstr "Vérifie les statuts des chartes d'associations."
@@ -1772,6 +1831,14 @@ msgid ""
 msgstr ""
 "Supprime toutes les ProjectCommissionFunds entre les Projets avec un statut "
 "PROJECT_DRAFT et les Fonds de Commission avec une submission_date expirée."
+
+#: plana/management/commands/cron_commission_reminder.py:16
+msgid ""
+"Reminder for students and fund members of the following day upcoming "
+"commission data."
+msgstr ""
+"Rappel des informations de la commission du lendemain pour les étudiants et "
+"membres de commission."
 
 #: plana/management/commands/cron_daily.py:9
 msgid "Global CRON daily launched."
@@ -2140,6 +2207,21 @@ msgstr ""
 "Le mot de passe est toujours trop faible, veuillez s'il vous plaît ajouter "
 "des caractères."
 
+#~ msgid "Association not visible."
+#~ msgstr "Association non visible"
+
+#~ msgid "Association not enabled."
+#~ msgstr "Association non activée."
+
+#~ msgid "Association not public."
+#~ msgstr "Association non publique."
+
+#~ msgid "Cannot rollback to a previous status."
+#~ msgstr "Un projet ne peut revenir à un état précédent."
+
+#~ msgid "Wrong status process."
+#~ msgstr "Mauvais statut de projet."
+
 #~ msgid "Commission or fund does not exist."
 #~ msgstr "La commission ou le fonds n'existe pas."
 
@@ -2186,10 +2268,6 @@ msgstr ""
 
 #~ msgid "Association name not set."
 #~ msgstr "Aucun nom d'association donné."
-
-#~ msgid "Can't set commission date before submission date."
-#~ msgstr ""
-#~ "La date de commission ne peut avoir lieu avant la date de soumission."
 
 #~ msgid ""
 #~ "New Commission Fund is linked to an older commission that the old one."
