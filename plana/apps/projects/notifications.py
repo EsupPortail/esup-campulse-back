@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.sites.shortcuts import get_current_site
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.translation import gettext_lazy as _
 
 from plana.apps.commissions.models import Commission, Fund
 from plana.apps.contents.models import Content
@@ -189,7 +190,7 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
                 "fund_name": ", ".join(funds),
                 "commission_name": commission.name,
                 "commission_date": commission.commission_date,
-                "commission_scheduled_time": commission.scheduled_time or "",
+                "commission_scheduled_time": _("From {commission.scheduled_time}") if commission.scheduled_time else "",
                 "commission_location": f"{commission.building} - {commission.room} - {commission.address}"
             })
             # If commission is tomorrow, send a mail to member funds (global reminder already sent at this point)
