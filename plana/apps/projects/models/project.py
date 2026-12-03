@@ -30,6 +30,7 @@ class Project(models.Model):
         PROJECT_REJECTED = "PROJECT_REJECTED", _("Project Rejected")
         PROJECT_VALIDATED = "PROJECT_VALIDATED", _("Project Validated")
         PROJECT_REVIEW_DRAFT = "PROJECT_REVIEW_DRAFT", _("Project Review Draft")
+        PROJECT_REVIEW_DRAFT_PROCESSED = "PROJECT_REVIEW_DRAFT_PROCESSED", _("Project Review Draft Processed")
         PROJECT_REVIEW_PROCESSING = "PROJECT_REVIEW_PROCESSING", _("Project Review Processing")
         PROJECT_REVIEW_VALIDATED = "PROJECT_REVIEW_VALIDATED", _("Project Review Validated")
         PROJECT_CANCELED = "PROJECT_CANCELED", _("Project Canceled")
@@ -45,6 +46,7 @@ class Project(models.Model):
                 "PROJECT_VALIDATED": 3,
                 "PROJECT_CANCELED": 4,
                 "PROJECT_REVIEW_DRAFT": 4,
+                "PROJECT_REVIEW_DRAFT_PROCESSED": 4,
                 "PROJECT_REVIEW_PROCESSING": 5,
                 "PROJECT_REVIEW_VALIDATED": 6,
             }
@@ -68,6 +70,7 @@ class Project(models.Model):
                 "PROJECT_PROCESSING",
                 "PROJECT_VALIDATED",
                 "PROJECT_REVIEW_DRAFT",
+                "PROJECT_REVIEW_DRAFT_PROCESSED",
                 "PROJECT_REVIEW_PROCESSING",
             ]
 
@@ -92,13 +95,14 @@ class Project(models.Model):
             return [
                 "PROJECT_VALIDATED",
                 "PROJECT_REVIEW_DRAFT",
+                "PROJECT_REVIEW_DRAFT_PROCESSED",
                 "PROJECT_REVIEW_PROCESSING",
             ]
 
         @staticmethod
         def get_review_needed_project_statuses():
             """Projects with those statuses need to submit a review."""
-            return ["PROJECT_REVIEW_DRAFT"]
+            return ["PROJECT_REVIEW_DRAFT", "PROJECT_REVIEW_DRAFT_PROCESSED"]
 
         @staticmethod
         def get_email_review_processing_project_statuses():
@@ -128,6 +132,7 @@ class Project(models.Model):
                 "PROJECT_REJECTED",
                 "PROJECT_VALIDATED",
                 "PROJECT_REVIEW_DRAFT",
+                "PROJECT_REVIEW_DRAFT_PROCESSED",
                 "PROJECT_REVIEW_VALIDATED",
                 "PROJECT_CANCELED",
             ]

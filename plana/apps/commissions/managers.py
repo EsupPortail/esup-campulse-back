@@ -66,17 +66,16 @@ class CommissionQuerySet(models.QuerySet):
                         commissionfund__projectcommissionfund__project__project_status=Project.ProjectStatus.PROJECT_PROCESSING),
                     distinct=True,
                 ),
-                # TODO : Count with future review_draft_processed status too
                 standby_projects_count=Count(
                     "commissionfund__projectcommissionfund__project",
                     filter=Q(
-                        commissionfund__projectcommissionfund__project__project_status=Project.ProjectStatus.PROJECT_DRAFT_PROCESSED),
+                        commissionfund__projectcommissionfund__project__project_status__in=Project.ProjectStatus.get_review_needed_project_statuses()),
                     distinct=True,
                 ),
                 overdue_review_count=Count(
                     "commissionfund__projectcommissionfund__project",
                     filter=Q(
-                        commissionfund__projectcommissionfund__project__project_status=Project.ProjectStatus.PROJECT_REVIEW_DRAFT,
+                        commissionfund__projectcommissionfund__project__project_status__in=Project.ProjectStatus.get_review_needed_project_statuses(),
                         commissionfund__projectcommissionfund__project__planned_end_date__lte=review_due_date,
                     ),
                     distinct=True,

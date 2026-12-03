@@ -35,7 +35,7 @@ class ProjectQuerySet(models.QuerySet):
         bearer_overdue_subquery = (
             Project.objects.filter(
                 Q(user=OuterRef("user")) | Q(association=OuterRef("association")),
-                project_status=Project.ProjectStatus.PROJECT_REVIEW_DRAFT,
+                project_status__in=Project.ProjectStatus.get_review_needed_project_statuses(),
                 planned_end_date__lte=review_due_date,
             )
             .values("user", "association")
@@ -69,8 +69,8 @@ class ProjectQuerySet(models.QuerySet):
                 When(
                     project_status__in=[
                         Project.ProjectStatus.PROJECT_REVIEW_DRAFT,
+                        Project.ProjectStatus.PROJECT_REVIEW_DRAFT_PROCESSED,
                         Project.ProjectStatus.PROJECT_REVIEW_PROCESSING
-                        # Soon new status PROJECT_REVIEW_PROCESSED here
                     ],
                     planned_end_date__lte=today,
                     # Count days between review_due_date and planned_end_date (use greatest to avoid negative values)
@@ -98,7 +98,7 @@ class ProjectQuerySet(models.QuerySet):
             Project.ProjectStatus.PROJECT_PROCESSING,
             Project.ProjectStatus.PROJECT_REVIEW_PROCESSING,
             Project.ProjectStatus.PROJECT_DRAFT_PROCESSED,
-            # (soon new status PROJECT_REVIEW_DRAFT_PROCESSED here)
+            Project.ProjectStatus.PROJECT_REVIEW_DRAFT_PROCESSED,
             Project.ProjectStatus.PROJECT_VALIDATED,
             Project.ProjectStatus.PROJECT_REVIEW_DRAFT,
             Project.ProjectStatus.PROJECT_REVIEW_VALIDATED,
