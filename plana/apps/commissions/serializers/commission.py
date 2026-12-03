@@ -88,7 +88,8 @@ class CommissionUpdateSerializer(serializers.ModelSerializer):
             "room",
             "building",
             "address",
-            "scheduled_time"
+            "scheduled_time",
+            "additional_information"
         ]
 
     def validate(self, data):

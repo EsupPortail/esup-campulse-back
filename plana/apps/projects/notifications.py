@@ -196,7 +196,8 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
                 "commission_name": commission.name,
                 "commission_date": commission.commission_date,
                 "commission_scheduled_time": commission_scheduled_time,
-                "commission_location": f"{commission.building} - {commission.room} - {commission.address}"
+                "commission_location": f"{commission.building} - {commission.room} - {commission.address}",
+                "commission_additional_information": commission.additional_information,
             })
             # If commission is tomorrow, send a mail to member funds (global reminder already sent at this point)
             if commission.commission_date == timezone.localdate() + datetime.timedelta(days=1):

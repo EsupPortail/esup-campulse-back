@@ -296,7 +296,8 @@ class CommissionDatesViewsTests(TestCase):
             "room": "Example Room",
             "building": "Example building",
             "address": "Example Address",
-            "scheduled_time": "10:00:00"
+            "scheduled_time": "10:00:00",
+            "additional_information": "This is some additional information."
         }
         response = self.general_client.post(reverse("commission_manage_list_create"), data=post_data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)

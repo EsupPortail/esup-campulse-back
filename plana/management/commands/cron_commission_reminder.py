@@ -47,7 +47,8 @@ class Command(BaseCommand):
                     "commission_name": commission.name,
                     "commission_date": commission.commission_date,
                     "commission_scheduled_time": commission_scheduled_time,
-                    "commission_location": f"{commission.building} - {commission.room} - {commission.address}"
+                    "commission_location": f"{commission.building} - {commission.room} - {commission.address}",
+                    "commission_additional_information": commission.additional_information,
                 })
                 send_mail(
                     from_=settings.DEFAULT_FROM_EMAIL,

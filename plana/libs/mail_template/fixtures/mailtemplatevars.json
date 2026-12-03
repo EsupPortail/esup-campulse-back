@@ -200,5 +200,14 @@
       "description": "Date d'une commission.",
       "fake_vars": []
     }
+  },
+  {
+    "model": "mail_template.MailTemplateVar",
+    "pk": 23,
+    "fields": {
+      "code": "{{ commission_additional_information }}",
+      "description": "Informations complémentaires d'une commission.",
+      "fake_vars": []
+    }
   }
 ]

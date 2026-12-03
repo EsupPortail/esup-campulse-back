@@ -20,6 +20,7 @@ class Commission(models.Model):
     building = models.CharField(_("Building"), max_length=250, blank=True)
     address = models.CharField(_("Address"), max_length=250, blank=True)
     scheduled_time = models.TimeField(_("Scheduled time"), blank=True, null=True)
+    additional_information = models.TextField(_("Additional information"), blank=True)
 
     objects = managers.CommissionQuerySet.as_manager()
 
