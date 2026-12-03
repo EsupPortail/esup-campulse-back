@@ -185,12 +185,17 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
                 commissionfund__projectcommissionfund__project_id=project.pk,
                 commissionfund__projectcommissionfund__is_validated_by_admin=True
             ).distinct().values_list("acronym", flat=True)
+            commission_scheduled_time = (
+                _("From {commission_scheduled_time}").format(commission_scheduled_time=commission.scheduled_time)
+                if commission.scheduled_time
+                else ""
+            )
             validator_context.update({
                 "project_name": project.name,
                 "fund_name": ", ".join(funds),
                 "commission_name": commission.name,
                 "commission_date": commission.commission_date,
-                "commission_scheduled_time": _("From {commission.scheduled_time}") if commission.scheduled_time else "",
+                "commission_scheduled_time": commission_scheduled_time,
                 "commission_location": f"{commission.building} - {commission.room} - {commission.address}"
             })
             # If commission is tomorrow, send a mail to member funds (global reminder already sent at this point)
