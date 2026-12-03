@@ -7,6 +7,7 @@ from django.core import mail
 from django.db import models
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 
 from plana.apps.associations.models.association import Association
@@ -266,6 +267,19 @@ class ProjectsViewsTests(TestCase):
         response = self.general_client.get("/projects/?active_projects=true")
         content = json.loads(response.content.decode("utf-8"))
         self.assertEqual(len(content["results"]), active_projects.count())
+
+    def test_get_project_manager_filter_only_overdue_reviews(self):
+        """
+        GET /projects/ .
+
+        - A general manager can filter projects cto retrieve only those with overdue reviews
+        """
+        Project.objects.filter(pk__in=[5, 7]).update(planned_end_date=timezone.datetime(year=2026, month=6, day=1))
+        project_with_review_overdue_days = Project.objects.filter(pk=5).annotate_projects_data().first()
+        response = self.general_client.get(reverse("project_list_create"), data={"with_only_overdue_reviews": True})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["name"], project_with_review_overdue_days.name)
 
     def test_post_project_bad_request(self):
         """

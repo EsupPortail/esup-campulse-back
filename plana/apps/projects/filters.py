@@ -40,6 +40,7 @@ class ProjectFilter(filters.FilterSet):
     )
     edition_date = filters.DateFromToRangeFilter()
     category = filters.NumberFilter(field_name="categories")
+    with_only_overdue_reviews = filters.BooleanFilter(method="filter_with_only_overdue_reviews")
 
     def filter_name(self, queryset, name, value):
         return queryset.filter(name__nospaces__unaccent__icontains=value.replace(" ", ""))
@@ -66,6 +67,20 @@ class ProjectFilter(filters.FilterSet):
             | Q(user__last_name__nospaces__unaccent__icontains=value.replace(" ", ""))
             | Q(user__username__nospaces__unaccent__icontains=value.replace(" ", ""))
         )
+
+    def filter_with_only_overdue_reviews(self, queryset, name, value):
+        """
+        Boolean filter with two specific filtering for display purposes
+        True : Only returns projects with an overdue review, associated with specific review draft statuses
+        False : Does nothing, can contain all authorized projects
+        """
+        if value:
+            return queryset.filter(
+                review_overdue_days__gte=1,
+                project_status__in=Project.ProjectStatus.get_review_needed_project_statuses()
+            )
+        return queryset
+
 
     class Meta:
         model = Project
