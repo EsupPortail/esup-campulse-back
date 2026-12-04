@@ -270,6 +270,20 @@ class ProjectPartialDataSerializer(serializers.ModelSerializer):
         ]
 
 
+class BaseProjectWorkflowSerializer(serializers.Serializer):
+    """Base serializer for project workflow status transitions"""
+    def validate(self, attrs):
+        new_status = self.context.get("new_status")
+        if not self.instance.can_transition_to_status(new_status):
+            raise serializers.ValidationError({"status": _("Cannot validate project from its current status.")})
+        return attrs
+
+
+class ProjectWorkflowSerializer(BaseProjectWorkflowSerializer):
+    """Serializer for project workflow status transitions that needs a mandatory comment"""
+    comment = serializers.CharField(allow_blank=False, trim_whitespace=True)
+
+
 class ProjectStatusSerializer(serializers.ModelSerializer):
     """Serializer for status field."""
     project_status = serializers.ChoiceField(choices=Project.ProjectStatus.choices, required=True)

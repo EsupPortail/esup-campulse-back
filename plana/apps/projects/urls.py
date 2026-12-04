@@ -7,7 +7,7 @@ from .views.project import (
     ProjectCommissionPostponeView,
     ProjectListCreate,
     ProjectRetrieveUpdateDestroy,
-    ProjectStatusUpdate,
+    ProjectStatusUpdate, ProjectStatusWorkflowViewSet,
 )
 from .views.project_category import (
     ProjectCategoryDestroy,
@@ -84,4 +84,22 @@ urlpatterns = [
         ProjectCommissionPostponeView.as_view(),
         name="project_commission_postpone_view",
     ),
+]
+
+# Workflow actions
+workflow_actions = [
+    ("submit", "submit"),
+    ("validate", "validate"),
+    ("reject", "reject"),
+    ("return", "return_project"),
+    ("retake", "retake_project"),
+]
+
+urlpatterns += [
+    path(
+        f"<int:pk>/{url_suffix}",
+        ProjectStatusWorkflowViewSet.as_view({"post": action_name}),
+        name=f"project_workflow_{action_name}",
+    )
+    for url_suffix, action_name in workflow_actions
 ]

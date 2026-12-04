@@ -4,7 +4,8 @@ from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
-from rest_framework import filters, generics, response, status
+from rest_framework import filters, generics, response, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 from rest_framework.response import Response
 
@@ -17,13 +18,15 @@ from plana.apps.projects.serializers.project import (
     ProjectSerializer,
     ProjectCreateSerializer,
     ProjectStatusSerializer,
-    ProjectUpdateSerializer, ProjectPostponeSerializer,
+    ProjectUpdateSerializer, ProjectPostponeSerializer, ProjectWorkflowSerializer, BaseProjectWorkflowSerializer,
 )
 from plana.pagination import BasePageNumberPagination
 from ..filters import ProjectFilter
 
-from ..permissions import ProjectUpdatePermission, CanAccessOrEditProjectPermission
+from ..permissions import ProjectUpdatePermission, CanAccessOrEditProjectPermission, \
+    SubmitProjectPermission, ManageWorkflowProjectPermission
 from ..notifications import send_pcf_notification_mail_with_attachments
+from ..utils import apply_project_workflow_transition
 
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
@@ -124,6 +127,106 @@ class ProjectListCreate(generics.ListCreateAPIView):
         annotated_project = Project.objects.annotate_bearer_counts().get(pk=project_instance.pk)
         read_serializer = ProjectSerializer(annotated_project, context=self.get_serializer_context())
         return response.Response(read_serializer.data, status=status.HTTP_201_CREATED)
+
+
+# TODO : unittests
+class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
+    """/projects/{id} routes dediacted to workflow actions for projects"""
+    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    http_method_names = ["post"]
+    queryset = Project.objects.all()
+    serializer_class = ProjectWorkflowSerializer
+
+    def get_queryset(self):
+        return (
+            Project.visible_objects.all()
+            .annotate_bearer_counts()
+            .annotate_projects_data()
+            .select_related("association", "user", "association_user")
+            .prefetch_related("projectcommissionfund_set")
+        )
+
+    def get_permissions(self):
+        if self.action in ["validate", "reject", "return_project", "retake_project"]:
+            return [IsAuthenticated, DjangoModelPermissions, ManageWorkflowProjectPermission]
+        elif self.action == "submit":
+            return [IsAuthenticated, DjangoModelPermissions, SubmitProjectPermission]
+        return super().get_permissions()
+
+    def get_serializer_class(self):
+        if self.action in ["submit", "validate", "retake_project"]:
+            return BaseProjectWorkflowSerializer
+        return ProjectWorkflowSerializer
+
+    def _handle_status_action(self, request, new_status: str):
+        project = self.get_object()
+        serializer = self.get_serializer(
+            instance=project,
+            data=request.data,
+            context={**self.get_serializer_context(), "new_status": new_status},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        apply_project_workflow_transition(
+            request=request,
+            project_obj=project,
+            new_status=new_status,
+            comment=serializer.validated_data.get("comment", None),
+        )
+
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="submit")
+    def submit(self, request, *args, **kwargs):
+        """
+        Dedicated action to submit a project as a bearer, so it can get validated by a manager
+        A notification email is sent
+        """
+        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_PROCESSING)
+
+    @action(detail=True, methods=["post"], url_path="validate")
+    def validate(self, request, *args, **kwargs):
+        """
+        Dedicated action to validate a project, so it can get funds attributions
+        A notification email is sent
+        """
+        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_VALIDATED)
+
+    @action(detail=True, methods=["post"], url_path="reject")
+    def reject(self, request, *args, **kwargs):
+        """
+        Dedicated action to reject a project, so it will never get funds attributions
+        A comment is mandatory and a notification email is sent
+        """
+        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_REJECTED)
+
+    @action(detail=True, methods=["post"], url_path="return")
+    def return_project(self, request, *args, **kwargs):
+        """
+        Dedicated action to return a project to its bearer, so it can get its data updated
+        A comment is mandatory and a notification email is sent
+        """
+        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_DRAFT_PROCESSED)
+
+    @action(detail=True, methods=["post"], url_path="retake")
+    def retake_project(self, request, *args, **kwargs):
+        """
+        Dedicated action to retake a project as manager, so it can get its data updated by himself
+        No notification email nor comment is sent
+        """
+        new_status = Project.ProjectStatus.PROJECT_PROCESSING
+        project = self.get_object()
+        serializer = self.get_serializer(
+            instance=project,
+            data=request.data,
+            context={**self.get_serializer_context(), "new_status": new_status},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        # Save new status
+        project.project_status = new_status
+        project.save(update_fields=["project_status"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
