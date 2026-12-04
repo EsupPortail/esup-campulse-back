@@ -584,9 +584,7 @@ class ProjectsViewsTests(TestCase):
             data=patch_data,
             content_type="application/json",
         )
-#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("forbidden_project", response.data)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_project_forbidden_user(self):
         """
@@ -601,9 +599,7 @@ class ProjectsViewsTests(TestCase):
             data=patch_data,
             content_type="application/json",
         )
-#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("forbidden_project", response.data)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_project_user_wrong_status(self):
         """
@@ -619,7 +615,6 @@ class ProjectsViewsTests(TestCase):
             data=patch_data,
             content_type="application/json",
         )
-#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("unauthorized_bearer_status", response.data)
 

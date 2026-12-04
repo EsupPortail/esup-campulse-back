@@ -128,7 +128,7 @@ class ProjectListCreate(generics.ListCreateAPIView):
 
 class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
     """/projects/{id} route."""
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, DjangoModelPermissions, CanAccessOrEditProjectPermission]
     http_method_names = ["get", "patch", "delete"]
     queryset = Project.objects.all()
 
@@ -143,16 +143,10 @@ class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         if self.request.method == "PATCH":
-            self.serializer_class = ProjectUpdateSerializer
-        else:
-            self.serializer_class = ProjectSerializer
-        return super().get_serializer_class()
+            return ProjectUpdateSerializer
+        return ProjectSerializer
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectSerializer,
-        },
-    )
+    @extend_schema(responses={status.HTTP_200_OK: ProjectSerializer})
     def get(self, request, *args, **kwargs):
         """Retrieve a project with all its details."""
         project = self.get_object()
@@ -182,11 +176,7 @@ class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
 
         return self.retrieve(request, *args, **kwargs)
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectSerializer,
-        }
-    )
+    @extend_schema(responses={status.HTTP_200_OK: ProjectSerializer})
     def patch(self, request, *args, **kwargs):
         """Update project details."""
         project = self.get_object()
@@ -198,14 +188,6 @@ class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
         read_serializer = ProjectSerializer(project_instance, context=self.get_serializer_context())
         return response.Response(read_serializer.data, status=status.HTTP_200_OK)
 
-    @extend_schema(
-        responses={
-            status.HTTP_204_NO_CONTENT: ProjectSerializer,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        }
-    )
     def delete(self, request, *args, **kwargs):
         """Destroys a project."""
         project = self.get_object()

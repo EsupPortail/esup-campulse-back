@@ -168,9 +168,9 @@ class ProjectUpdateSerializer(serializers.ModelSerializer):
     def validate(self, data):
         request = self.context["request"]
         # Base permissions
-        # TODO : Move into a proper helper or permission class
-        if not request.user.can_edit_project(self.instance):
-            raise serializers.ValidationError({"forbidden_project": _("Not allowed to update this project.")})
+        # TODO : unittest
+        if self.instance.project_status in Project.ProjectStatus.get_archived_project_statuses():
+            raise serializers.ValidationError({"project_archived": _("Cannot update a finished project.")})
 
         if (
             request.user.has_perm("projects.change_project_as_validator")
