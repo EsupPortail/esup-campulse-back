@@ -14,12 +14,38 @@ from plana.apps.commissions.models import Commission
 from plana.apps.commissions.serializers.commission import CommissionMinimalDataSerializer
 from plana.apps.documents.models.document import Document
 from plana.apps.documents.models.document_upload import DocumentUpload
+from plana.apps.projects.models import ProjectCommissionFund
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.serializers.category import CategorySerializer
 from plana.apps.projects.serializers.project_commission_fund import ProjectCommissionFundMinimalDataSerializer
 from plana.apps.projects.notifications import send_project_status_update_notification
 from plana.apps.users.serializers.association_user import AssociationUserSerializer
 from plana.apps.users.serializers.user import UserNameSerializer
+
+BASE_PROJECT_FIELDS = [
+    "id",
+    "name",
+    "planned_start_date",
+    "planned_end_date",
+    "planned_location",
+    "user",
+    "association",
+    "association_user",
+    "partner_association",
+    "budget_previous_edition",
+    "target_audience",
+    "amount_students_audience",
+    "amount_all_audience",
+    "ticket_price",
+    "student_ticket_price",
+    "individual_cost",
+    "goals",
+    "summary",
+    "planned_activities",
+    "prevention_safety",
+    "marketing_campaign",
+    "sustainable_development",
+]
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -36,35 +62,13 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = [
-            "id",
-            "name",
+        fields = BASE_PROJECT_FIELDS + [
             "manual_identifier",
-            "planned_start_date",
-            "planned_end_date",
-            "planned_location",
-            "user",
-            "association",
-            "association_user",
-            "partner_association",
-            "categories",
-            "commission",
-            "budget_previous_edition",
-            "target_audience",
-            "amount_students_audience",
-            "amount_all_audience",
-            "ticket_price",
-            "student_ticket_price",
-            "individual_cost",
-            "goals",
-            "summary",
-            "planned_activities",
-            "prevention_safety",
-            "marketing_campaign",
-            "sustainable_development",
             "project_status",
             "creation_date",
             "edition_date",
+            "categories",
+            "commission",
             "processing_date",
             "project_commission_funds",
             "bearer_overdue_review_count",
@@ -72,51 +76,156 @@ class ProjectSerializer(serializers.ModelSerializer):
         ]
 
 
+class ProjectCreateSerializer(serializers.ModelSerializer):
+    """Serializer dedicated to project creation."""
+
+    class Meta:
+        model = Project
+        fields = BASE_PROJECT_FIELDS
+
+    def validate(self, data):
+        association = data.get("association")
+        user = data.get("user")
+        association_user = data.get("association_user")
+        request = self.context["request"]
+
+        # Project global affectation consistency
+        if not any([association, user, association_user]):
+            raise serializers.ValidationError({
+                "missing_affectation": _("An affectation must be provided for the new project (association or user)")
+            })
+
+        # Project user affectation consistency
+        if user:
+            if association or association_user:
+                raise serializers.ValidationError({
+                    "affectation_inconsistency": _("A project can only have one affectation (association or user).")
+                })
+            # TODO : Move into a proper helper or permission class
+            if not user.is_active or not user.can_submit_projects:
+                raise serializers.ValidationError({
+                    "user_cannot_submit_projects": _("This user is not authorized to submit a project.")
+                })
+            if user.pk != request.user.pk:
+                raise serializers.ValidationError({
+                    "not_self_user": _("A user project cannot be created for another user.")
+                })
+
+        # Project association affectation consistency
+        if association:
+            # TODO : Move into a proper helper or permission class
+            if not request.user.is_president_in_association(association.pk):
+                raise serializers.ValidationError({
+                    "not_president": _("User not allowed to create a new project for this association.")
+                })
+            if not association.can_submit_projects or not association.is_enabled:
+                raise serializers.ValidationError({
+                    "asso_cannot_submit_projects": _("This association is not authorized to submit a project.")
+                })
+            if not association_user:
+                raise serializers.ValidationError({
+                    "missing_association_user": _("When association is provided, association_user must also be provided.")
+                })
+            if association.pk != association_user.association_id:
+                raise serializers.ValidationError({
+                    "association_user_inconsistency": _("The association user must be a member of the selected association.")
+                })
+
+        if association_user and not association:
+            raise serializers.ValidationError({
+                "missing_association": _("When association_user is provided, association must also be provided.")
+            })
+
+        # Base data rules
+        if (
+            data.get("amount_students_audience")
+            and data.get("amount_all_audience")
+            and data.get("amount_students_audience") > data.get("amount_all_audience")
+        ):
+            raise serializers.ValidationError({
+                "audience_inconsistency": _("Number of students in audience cannot exceed number of all people in audience.")
+            })
+
+        if (
+            data.get("planned_start_date")
+            and data.get("planned_end_date")
+            and data.get("planned_start_date") > data.get("planned_end_date")
+        ):
+            raise serializers.ValidationError({
+                "dates_inconsistency": _("Can't set planned start date after planned end date.")
+            })
+
+        return data
+
+
 class ProjectUpdateSerializer(serializers.ModelSerializer):
-    """Main serializer without project_status."""
-
-    categories = CategorySerializer(many=True, read_only=True)
-    commission = CommissionMinimalDataSerializer(read_only=True)
+    """Main project update data serializer."""
 
     class Meta:
         model = Project
-        fields = [
-            "id",
-            "name",
-            "planned_start_date",
-            "planned_end_date",
-            "planned_location",
-            "user",
-            "association",
-            "association_user",
-            "partner_association",
-            "categories",
-            "commission",
-            "budget_previous_edition",
-            "target_audience",
-            "amount_students_audience",
-            "amount_all_audience",
-            "ticket_price",
-            "student_ticket_price",
-            "individual_cost",
-            "goals",
-            "summary",
-            "planned_activities",
-            "prevention_safety",
-            "marketing_campaign",
-            "sustainable_development",
-        ]
+        fields = [f for f in BASE_PROJECT_FIELDS if f not in {"association", "user", "categories", "commission"}]
 
+    def validate(self, data):
+        request = self.context["request"]
+        # Base permissions
+        # TODO : Move into a proper helper or permission class
+        if not request.user.can_edit_project(self.instance):
+            raise serializers.ValidationError({"forbidden_project": _("Not allowed to update this project.")})
 
-class ProjectUpdateManagerSerializer(serializers.ModelSerializer):
-    """Update serializer for manager."""
+        if (
+            request.user.has_perm("projects.change_project_as_validator")
+            and self.instance.project_status in Project.ProjectStatus.get_unfinished_project_statuses()
+        ):
+            raise serializers.ValidationError({"unauthorized_validator_status": _("Not authorized to edit a draft project.")})
 
-    class Meta:
-        model = Project
-        fields = [
-            "planned_start_date",
-            "planned_end_date",
-        ]
+        if (
+            not request.user.has_perm("projects.change_project_as_validator")
+            and self.instance.project_status not in Project.ProjectStatus.get_unfinished_project_statuses()
+        ):
+            raise serializers.ValidationError({"unauthorized_bearer_status": _("Project is not a draft that can be edited.")})
+
+        # Bearer edit of an already submitted project is only possible if its commission edition_date is not in the past
+        if request.user.has_perm("projects.change_project_as_bearer") and not self.instance.can_still_be_edited_by_bearer():
+            raise serializers.ValidationError({"past_edition_date": _("Edition date for this commission is gone.")})
+
+        # Project affectation consistency
+        asso_user = data.get("association_user")
+        if asso_user:
+            if self.instance.user:
+                raise serializers.ValidationError({
+                    "affectation_inconsistency": _("Cannot add a user from an association.")
+                })
+            if asso_user.association_id != self.instance.association_id:
+                raise serializers.ValidationError({
+                    "wrong_association": _("The association user must be a member of the selected association.")}
+                )
+
+        # Base data rules
+        expired_project_commission_dates = ProjectCommissionFund.objects.filter(
+            project_id=self.instance.id,
+            commission_fund__commission__submission_date__lt=timezone.localdate()
+        ).exists()
+        if (
+            expired_project_commission_dates
+            and "planned_start_date" not in request.data
+            and "planned_end_date" not in request.data
+        ):
+            raise serializers.ValidationError({"expired_commission": _("Project is linked to expired commissions.")})
+
+        amount_student_audience = data.get("amount_students_audience") or self.instance.amount_students_audience
+        amount_all_audience = data.get("amount_all_audience") or self.instance.amount_all_audience
+        if amount_student_audience and amount_all_audience and amount_student_audience > amount_all_audience:
+            raise serializers.ValidationError({
+                "audience_inconsistency": _("Number of students in audience cannot exceed number of all people in audience.")
+            })
+
+        planned_start_date = data.get("planned_start_date") or self.instance.planned_start_date
+        planned_end_date = data.get("planned_end_date") or self.instance.planned_end_date
+        if planned_start_date and planned_end_date and planned_start_date > planned_end_date:
+            raise serializers.ValidationError({
+                "dates_inconsistency": _("Can't set planned start date after planned end date.")
+            })
+        return data
 
 
 class ProjectPartialDataSerializer(serializers.ModelSerializer):

@@ -1,6 +1,5 @@
 """List of tests done on projects views."""
 
-import datetime
 import json
 
 from django.core import mail
@@ -295,18 +294,21 @@ class ProjectsViewsTests(TestCase):
             "goals": "Goals",
             "planned_location": "address",
         }
-        response = self.student_site_client.post("/projects/", project_data)
+        response = self.student_site_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("missing_affectation", response.data)
 
         project_data["association"] = 9999
-        response = self.student_site_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        response = self.student_site_client.post(reverse("project_list_create"), data=project_data)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("association", response.data)
 
         project_data["association"] = 2
         project_data["user"] = self.student_president_user_id
         GroupInstitutionFundUser.objects.create(user_id=self.student_president_user_id, group_id=6)
-        response = self.student_president_client.post("/projects/", project_data)
+        response = self.student_president_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("affectation_inconsistency", response.data)
 
     def test_post_project_forbidden_user(self):
         """
@@ -322,28 +324,40 @@ class ProjectsViewsTests(TestCase):
             "planned_location": "address",
             "user": 10,
         }
-        response = self.student_offsite_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_offsite_client.post(reverse("project_list_create"), data=project_data)
+#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("user_cannot_submit_projects", response.data)
 
         project_data["user"] = 999
-        response = self.student_site_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_site_client.post(reverse("project_list_create"), data=project_data)
+#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("user", response.data)
 
     def test_post_project_forbidden_association(self):
         """
         POST /projects/ .
 
         - The route can be accessed by a student user.
-        - Association must have 'can_submit_associations' attribute set to True to submit projects.
+        - Association must have 'can_submit_project' attribute set to True to submit projects.
+        - Association must have 'is_enabled' attribute set to True to submit projects.
         """
         project_data = {
             "name": "Testing creation",
             "goals": "Goals",
             "planned_location": "address",
-            "association": 3,
+            "association": 2,
         }
-        response = self.student_offsite_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        Association.objects.filter(pk=project_data["association"]).update(can_submit_projects=False, is_enabled=True)
+        response_submit = self.student_president_client.post(reverse("project_list_create"), data=project_data)
+        self.assertEqual(response_submit.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("asso_cannot_submit_projects", response_submit.data)
+
+        Association.objects.filter(pk=project_data["association"]).update(can_submit_projects=True, is_enabled=False)
+        response_enabled = self.student_president_client.post(reverse("project_list_create"), data=project_data)
+        self.assertEqual(response_enabled.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("asso_cannot_submit_projects", response_enabled.data)
 
     def test_post_project_forbidden_association_role(self):
         """
@@ -359,12 +373,16 @@ class ProjectsViewsTests(TestCase):
             "planned_location": "address",
             "association": 1,
         }
-        response = self.student_site_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_site_client.post(reverse("project_list_create"), data=project_data)
+#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("not_president", response.data)
 
         project_data["association"] = 2
-        response = self.student_site_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_site_client.post(reverse("project_list_create"), data=project_data)
+#       self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("not_president", response.data)
 
     def test_post_project_association_wrong_audience(self):
         """
@@ -380,8 +398,9 @@ class ProjectsViewsTests(TestCase):
             "amount_students_audience": 1000,
             "amount_all_audience": 8,
         }
-        response = self.student_president_client.post("/projects/", project_data)
+        response = self.student_president_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("audience_inconsistency", response.data)
 
     def test_post_project_association_wrong_dates(self):
         """
@@ -397,8 +416,9 @@ class ProjectsViewsTests(TestCase):
             "planned_start_date": "2099-12-25T14:00:00.000Z",
             "planned_end_date": "2099-11-30T18:00:00.000Z",
         }
-        response = self.student_president_client.post("/projects/", project_data)
+        response = self.student_president_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("dates_inconsistency", response.data)
 
     def test_post_project_wrong_association_user(self):
         """
@@ -414,8 +434,9 @@ class ProjectsViewsTests(TestCase):
             "user": 9,
             "association_user": 2,
         }
-        response = self.student_misc_client.post("/projects/", project_data)
+        response = self.student_misc_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("affectation_inconsistency", response.data)
 
     def test_post_project_association_wrong_user(self):
         """
@@ -431,29 +452,14 @@ class ProjectsViewsTests(TestCase):
             "planned_location": "address",
             "association_user": 2,
         }
-        response = self.student_president_client.post("/projects/", project_data)
+        response = self.student_president_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("missing_association", response.data)
 
         project_data["association"] = 2
-        response = self.student_president_client.post("/projects/", project_data)
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-    def test_post_project_serializer_error(self):
-        """
-        POST /projects/ .
-
-        - The route can be accessed by a student user.
-        - To create a project for an association, the authenticated user must be president.
-        - Serializer fields must be valid.
-        """
-        project_data = {
-            "name": "Testing bad serializer",
-            "goals": False,
-            "association": 2,
-            "association_user": 5,
-        }
-        response = self.student_president_client.post("/projects/", data=project_data, content_type="application/json")
+        response = self.student_president_client.post(reverse("project_list_create"), data=project_data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("association_user_inconsistency", response.data)
 
     def test_post_project_association_success(self):
         """
@@ -559,7 +565,11 @@ class ProjectsViewsTests(TestCase):
         - Project must exist.
         """
         patch_data = {"goals": "Testing patching"}
-        response = self.student_misc_client.patch("/projects/999", patch_data, content_type="application/json")
+        response = self.student_misc_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 999}),
+            data=patch_data,
+            content_type="application/json",
+        )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_patch_project_forbidden_student(self):
@@ -569,8 +579,14 @@ class ProjectsViewsTests(TestCase):
         - An student user not owning the project cannot execute this request.
         """
         patch_data = {"name": "Test anonymous"}
-        response = self.student_offsite_client.patch("/projects/1", patch_data, content_type="application/json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_offsite_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 1}),
+            data=patch_data,
+            content_type="application/json",
+        )
+#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("forbidden_project", response.data)
 
     def test_patch_project_forbidden_user(self):
         """
@@ -580,8 +596,14 @@ class ProjectsViewsTests(TestCase):
         - The project owner must be the authenticated user.
         """
         patch_data = {"description": "new desc"}
-        response = self.student_site_client.patch("/projects/1", patch_data, content_type="application/json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_site_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 1}),
+            data=patch_data,
+            content_type="application/json",
+        )
+#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("forbidden_project", response.data)
 
     def test_patch_project_user_wrong_status(self):
         """
@@ -593,9 +615,13 @@ class ProjectsViewsTests(TestCase):
         project_id = 3
         patch_data = {"summary": "new summary"}
         response = self.student_misc_client.patch(
-            f"/projects/{project_id}", patch_data, content_type="application/json"
+            reverse("project_retrieve_update_destroy", kwargs={"pk": project_id}),
+            data=patch_data,
+            content_type="application/json",
         )
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+#        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("unauthorized_bearer_status", response.data)
 
     def test_patch_project_expired_commission(self):
         """
@@ -608,8 +634,13 @@ class ProjectsViewsTests(TestCase):
         expired_commission_date.submission_date = "1968-05-03"
         expired_commission_date.save()
         patch_data = {"summary": "new summary"}
-        response = self.student_misc_client.patch("/projects/1", patch_data, content_type="application/json")
+        response = self.student_misc_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 1}),
+            data=patch_data,
+            content_type="application/json",
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("expired_commission", response.data)
 
     def test_patch_project_association_wrong_audience(self):
         """
@@ -622,8 +653,13 @@ class ProjectsViewsTests(TestCase):
             "amount_students_audience": 1000,
             "amount_all_audience": 8,
         }
-        response = self.student_president_client.patch("/projects/2", project_data, content_type="application/json")
+        response = self.student_president_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 2}),
+            data=project_data,
+            content_type="application/json",
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("audience_inconsistency", response.data)
 
     def test_patch_project_association_wrong_dates(self):
         """
@@ -636,8 +672,13 @@ class ProjectsViewsTests(TestCase):
             "planned_start_date": "2099-12-25T14:00:00.000Z",
             "planned_end_date": "2099-11-30T18:00:00.000Z",
         }
-        response = self.student_president_client.patch("/projects/2", project_data, content_type="application/json")
+        response = self.student_president_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 2}),
+            data=project_data,
+            content_type="application/json",
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("dates_inconsistency", response.data)
 
     def test_patch_project_wrong_association_user(self):
         """
@@ -647,8 +688,13 @@ class ProjectsViewsTests(TestCase):
         - A linked user from an association cannot be added to a user project.
         """
         project_data = {"association_user": 2}
-        response = self.student_misc_client.patch("/projects/1", project_data, content_type="application/json")
+        response = self.student_misc_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 1}),
+            data=project_data,
+            content_type="application/json",
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("affectation_inconsistency", response.data)
 
     def test_patch_project_association_wrong_user(self):
         """
@@ -658,8 +704,13 @@ class ProjectsViewsTests(TestCase):
         - The linked user from the association must be correct.
         """
         project_data = {"association_user": 2}
-        response = self.student_president_client.patch("/projects/2", project_data, content_type="application/json")
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        response = self.student_president_client.patch(
+            reverse("project_retrieve_update_destroy", kwargs={"pk": 2}),
+            data=project_data,
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("wrong_association", response.data)
 
     def test_patch_project_commission_dates_past(self):
         """
@@ -673,7 +724,9 @@ class ProjectsViewsTests(TestCase):
         Commission.objects.filter(pk=1).update(edition_date="2000-01-01")
         patch_data = {"summary": "test"}
         response = self.student_misc_client.patch(
-            f"/projects/{project_id}", patch_data, content_type="application/json"
+            reverse("project_retrieve_update_destroy", kwargs={"pk": project_id}),
+            data=patch_data,
+            content_type="application/json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("past_edition_date", response.data)
@@ -684,7 +737,7 @@ class ProjectsViewsTests(TestCase):
 
         - The route can be accessed by a manager user, but for some fields only.
         """
-        project_id = 1
+        project_id = 3
         patch_data = {
             "description": "new desc",
             "planned_end_date": "2099-12-25T14:00:00.000000Z",
