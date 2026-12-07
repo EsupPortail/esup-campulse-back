@@ -19,6 +19,7 @@ from plana.apps.projects.serializers.project import (
     ProjectCreateSerializer,
     ProjectStatusSerializer,
     ProjectUpdateSerializer, ProjectPostponeSerializer, ProjectWorkflowSerializer, BaseProjectWorkflowSerializer,
+    ProjectSubmitSerializer,
 )
 from plana.pagination import BasePageNumberPagination
 from ..filters import ProjectFilter
@@ -154,11 +155,13 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         return super().get_permissions()
 
     def get_serializer_class(self):
-        if self.action in ["submit", "validate", "retake_project"]:
+        if self.action in ["validate", "retake_project"]:
             return BaseProjectWorkflowSerializer
+        if self.action == "submit":
+            return ProjectSubmitSerializer
         return ProjectWorkflowSerializer
 
-    def _handle_status_action(self, request, new_status: str):
+    def _handle_status_action(self, request, new_status: str, needs_id=False):
         project = self.get_object()
         serializer = self.get_serializer(
             instance=project,
@@ -172,6 +175,7 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
             project_obj=project,
             new_status=new_status,
             comment=serializer.validated_data.get("comment", None),
+            needs_id=needs_id
         )
 
         return response.Response(status=status.HTTP_204_NO_CONTENT)
@@ -182,7 +186,7 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         Dedicated action to submit a project as a bearer, so it can get validated by a manager
         A notification email is sent
         """
-        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_PROCESSING)
+        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_PROCESSING, needs_id=True)
 
     @action(detail=True, methods=["post"], url_path="validate")
     def validate(self, request, *args, **kwargs):

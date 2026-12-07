@@ -19,6 +19,7 @@ from plana.apps.projects.models.project import Project
 from plana.apps.projects.serializers.category import CategorySerializer
 from plana.apps.projects.serializers.project_commission_fund import ProjectCommissionFundMinimalDataSerializer
 from plana.apps.projects.notifications import send_project_status_update_notification
+from plana.apps.projects.utils import get_missing_documents_names
 from plana.apps.users.serializers.association_user import AssociationUserSerializer
 from plana.apps.users.serializers.user import UserNameSerializer
 
@@ -272,16 +273,46 @@ class ProjectPartialDataSerializer(serializers.ModelSerializer):
 
 class BaseProjectWorkflowSerializer(serializers.Serializer):
     """Base serializer for project workflow status transitions"""
-    def validate(self, attrs):
+    def validate(self, data):
+        project = self.instance
+
+        # Cannot update project status if no commission to apply to
+        if not project.commission:
+            raise serializers.ValidationError({"no_commission": _("A project must be linked to a commission to update its status.")})
+
         new_status = self.context.get("new_status")
-        if not self.instance.can_transition_to_status(new_status):
+        if not project.can_transition_to_status(new_status):
             raise serializers.ValidationError({"status": _("Cannot validate project from its current status.")})
-        return attrs
+        return data
+
+
+class ProjectSubmitSerializer(BaseProjectWorkflowSerializer):
+    """Serializer for project workflow status transitions that needs a mandatory comment"""
+
+    def validate(self, data):
+        super_data = super().validate(data)
+        project = self.instance
+        new_status = self.context.get("new_status")
+
+        # Only if commission edition_date is not in the past for bearer for some statuses
+        if not project.can_still_be_edited_by_bearer():
+            raise serializers.ValidationError({"past_edition_date": _("Edition date for this commission is gone.")})
+
+        # Only if commission submission_date is not in the past for bearer for some statuses
+        if not project.can_still_be_submitted_by_bearer():
+            raise serializers.ValidationError({"past_submission_date": _("Submission date for this commission is gone.")})
+
+        # Check if all requested documents were submitted to allow project status update
+        if missing_documents_names := get_missing_documents_names(project, new_status):
+            raise serializers.ValidationError({"missing_documents": _(f"Missing documents : {missing_documents_names}.")})
+
+        super_data["processing_date"] = timezone.now()
+        return super_data
 
 
 class ProjectWorkflowSerializer(BaseProjectWorkflowSerializer):
     """Serializer for project workflow status transitions that needs a mandatory comment"""
-    comment = serializers.CharField(allow_blank=False, trim_whitespace=True)
+    comment = serializers.CharField(allow_blank=False, trim_whitespace=True, required=True)
 
 
 class ProjectStatusSerializer(serializers.ModelSerializer):
@@ -329,7 +360,7 @@ class ProjectStatusSerializer(serializers.ModelSerializer):
 
         # Check if all requested documents were submitted to allow project status update
         if new_project_status in Project.ProjectStatus.get_bearer_project_statuses():
-            if missing_documents_names := self._get_missing_documents_names(project, new_project_status):
+            if missing_documents_names := get_missing_documents_names(project, new_project_status):
                 raise serializers.ValidationError({"missing_documents": _(f"Missing documents : {missing_documents_names}.")})
 
             # Setting up processing_date when new status need to
@@ -349,30 +380,6 @@ class ProjectStatusSerializer(serializers.ModelSerializer):
             send_project_status_update_notification(self.context.get("request"), instance)
 
         return instance
-
-    @staticmethod
-    def _get_missing_documents_names(project, new_project_status):
-        document_process_types = (
-            ["DOCUMENT_PROJECT"]
-            if new_project_status in Project.ProjectStatus.get_email_project_processing_project_statuses()
-            else ["DOCUMENT_PROJECT_REVIEW"]
-            if new_project_status in Project.ProjectStatus.get_email_review_processing_project_statuses()
-            else []
-        )
-
-        missing_documents = list(
-            Document.objects.filter(
-                models.Q(process_type__in=document_process_types)
-                & (
-                    models.Q(is_required_in_process=True, fund_id=None)
-                    | models.Q(
-                        is_required_in_process=True,
-                        fund__commissionfund__projectcommissionfund__project_id=project.id,
-                    )
-                )
-            ).exclude(documentupload__project=project)
-        )
-        return ", ".join(str(item) for item in missing_documents)
 
 
 class ProjectPostponeSerializer(serializers.Serializer):
