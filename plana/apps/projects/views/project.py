@@ -7,7 +7,6 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import filters, generics, response, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
-from rest_framework.response import Response
 
 from plana.apps.commissions.models import Fund, CommissionFund
 from plana.apps.institutions.models.institution import Institution
@@ -130,7 +129,6 @@ class ProjectListCreate(generics.ListCreateAPIView):
         return response.Response(read_serializer.data, status=status.HTTP_201_CREATED)
 
 
-# TODO : unittests
 class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
     """/projects/{id} routes dediacted to workflow actions for projects"""
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
@@ -149,9 +147,9 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
 
     def get_permissions(self):
         if self.action in ["validate", "reject", "return_project", "retake_project"]:
-            return [IsAuthenticated, DjangoModelPermissions, ManageWorkflowProjectPermission]
+            return [IsAuthenticated(), ManageWorkflowProjectPermission()]
         elif self.action == "submit":
-            return [IsAuthenticated, DjangoModelPermissions, SubmitProjectPermission]
+            return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]
         return super().get_permissions()
 
     def get_serializer_class(self):
@@ -230,7 +228,7 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         # Save new status
         project.project_status = new_status
         project.save(update_fields=["project_status"])
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
@@ -362,7 +360,7 @@ class ProjectCommissionPostponeView(generics.GenericAPIView):
                     pcf.refresh_from_db()
                     send_pcf_notification_mail_with_attachments(request=request, pcf=pcf, notification_type="POSTPONE")
 
-        return Response(
+        return response.Response(
             {"success": _("Project successfully postponed to the new commission.")},
             status=status.HTTP_200_OK
         )

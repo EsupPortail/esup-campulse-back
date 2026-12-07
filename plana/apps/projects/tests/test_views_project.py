@@ -1,6 +1,7 @@
 """List of tests done on projects views."""
 
 import json
+from unittest.mock import patch
 
 from django.core import mail
 from django.db import models
@@ -1057,3 +1058,262 @@ class ProjectsViewsTests(TestCase):
         )
         self.assertCountEqual(commission_funds_ids, [5])
         self.assertTrue(len(mail.outbox))
+
+
+class ProjectStatusWorkflowViewSetTestCase(TestCase):
+    """TestCase class dedicated to project status workflow viewset."""
+
+    fixtures = [
+        "tests/account_emailaddress.json",
+        "associations_activityfield.json",
+        "tests/associations_association.json",
+        "auth_group.json",
+        "auth_permission.json",
+        "tests/commissions_fund.json",
+        "tests/commissions_commission.json",
+        "tests/commissions_commissionfund.json",
+        "tests/contents_setting.json",
+        "tests/documents_document.json",
+        "tests/documents_documentupload.json",
+        "tests/institutions_institution.json",
+        "institutions_institutioncomponent.json",
+        "mailtemplates",
+        "mailtemplatevars",
+        "projects_category.json",
+        "tests/projects_project.json",
+        "tests/projects_projectcategory.json",
+        "tests/projects_projectcommissionfund.json",
+        "tests/users_associationuser.json",
+        "tests/users_groupinstitutionfunduser.json",
+        "tests/users_user.json",
+    ]
+
+    @classmethod
+    def setUpTestData(cls):
+        url_login = reverse("rest_login")
+
+        cls.manager_general_user_id = 3
+        cls.manager_general_user_name = "gestionnaire-svu@mail.tld"
+        cls.general_client = Client()
+        data_general = {
+            "username": cls.manager_general_user_name,
+            "password": "motdepasse",
+        }
+        cls.response = cls.general_client.post(url_login, data_general)
+
+        cls.student_president_user_id = 13
+        cls.student_president_user_name = "president-asso-site@mail.tld"
+        cls.student_president_client = Client()
+        data_student_president = {
+            "username": cls.student_president_user_name,
+            "password": "motdepasse",
+        }
+        cls.response = cls.student_president_client.post(url_login, data_student_president)
+
+        cls.project = Project.objects.get(pk=2)
+
+    def _url(self, action_name: str, pk: int | None = None) -> str:
+        """Builds dynamic url for each action"""
+        target_pk = pk or self.project.pk
+        return reverse(f"project_workflow_{action_name}", kwargs={"pk": target_pk})
+
+    def test_submit_project_bad_request_no_commission(self):
+        """
+        PATCH /projects/{id}/submit .
+
+        - A student user can submit a project
+        - The project must be linked to a commission to be submitted
+        """
+        ProjectCommissionFund.objects.filter(commission_fund__commission=self.project.commission, project=self.project).delete()
+
+        response = self.student_president_client.post(self._url("submit"), data={}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("no_commission", response.data)
+        self.project.refresh_from_db()
+        self.assertNotEqual(self.project.project_status, Project.ProjectStatus.PROJECT_PROCESSING)
+
+    def test_submit_project_bad_request_invalid_status_transition(self):
+        """
+        PATCH /projects/{id}/submit .
+
+        - A student user can submit a project
+        - The project must have a consistent status before trying to transition to the new one
+        """
+        self.project.project_status = Project.ProjectStatus.PROJECT_VALIDATED
+        self.project.save(update_fields=["project_status"])
+
+        response = self.student_president_client.post(self._url("submit"), data={}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("status", response.data)
+
+    @patch.object(Project, "can_still_be_edited_by_bearer", return_value=False)
+    def test_submit_project_bad_request_past_edition_date(self, mock_can_edit):
+        """
+        PATCH /projects/{id}/submit .
+
+        - A student user can submit a project
+        - The edition date must not be in the past if it's not the first submission of the project
+        """
+        response = self.student_president_client.post(self._url("submit"), data={}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("past_edition_date", response.data)
+
+    @patch.object(Project, "can_still_be_submitted_by_bearer", return_value=False)
+    def test_submit_project_bad_request_past_submission_date(self, mock_can_submit):
+        """
+        PATCH /projects/{id}/submit .
+
+        - A student user can submit a project
+        - The submission date must not be in the past if it's the first submission of the project
+        """
+        response = self.student_president_client.post(self._url("submit"), data={})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("past_submission_date", response.data)
+
+    @patch(
+        "plana.apps.projects.serializers.project.get_missing_documents_names",
+        return_value="RIB",
+    )
+    def test_submit_project_bad_request_missing_documents(self, mock_missing_docs):
+        """
+        PATCH /projects/{id}/submit .
+
+        - A student user can submit a project
+        - There must not be any missing documents to submit the request
+        """
+        response = self.student_president_client.post(self._url("submit"), data={})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("missing_documents", response.data)
+
+    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    @patch("plana.apps.projects.utils.get_missing_documents_names", return_value="")
+    def test_submit_project_success(self, mock_missing_docs, mock_send_notif):
+        """
+        PATCH /projects/{id}/submit .
+
+        - A student user can submit a project
+        - The project now has a manual_identifier
+        - The project is updated accordingly and a notification is sent
+        """
+        url = self._url("submit")
+        self.project.manual_identifier = None
+        self.project.save()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.student_president_client.post(url, data={})
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_PROCESSING)
+        self.assertNotEqual(self.project.manual_identifier, None)
+        mock_send_notif.assert_called_once()
+
+    def test_reject_project_bad_request_missing_or_blank_comment(self):
+        """
+        PATCH /projects/{id}/reject .
+
+        - A manager user can reject a project
+        - A comment must be given, and it must not be blank or whitespaces
+        """
+        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
+        self.project.save(update_fields=["project_status"])
+
+        for payload in [{}, {"comment": "   "}]:
+            with self.subTest(payload=payload):
+                response = self.general_client.post(self._url("reject"), data=payload)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("comment", response.data)
+
+        self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
+
+    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    def test_reject_project_success(self, mock_send_notif):
+        """
+        PATCH /projects/{id}/reject .
+
+        - A manager user can reject a project
+        - A comment must be given, and it must not be blank or whitespaces
+        - The project is updated accordingly
+        - A project comment is created with the given text
+        - A notification is sent
+        """
+        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
+        self.project.save(update_fields=["project_status"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.general_client.post(self._url("reject"), data={"comment": "Project rejected."})
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_REJECTED)
+        self.assertTrue(ProjectComment.objects.filter(project=self.project, text="Please rejected.", is_visible=True).exists())
+        mock_send_notif.assert_called_once()
+
+    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    def test_validate_project_success(self, mock_send_notif):
+        """
+        PATCH /projects/{id}/validate .
+
+        - A manager user can validate a project
+        - The project is updated accordingly and a notification is sent
+        """
+        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
+        self.project.save(update_fields=["project_status"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.general_client.post(self._url("validate"), data={})
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_VALIDATED)
+        self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
+        mock_send_notif.assert_called_once()
+
+    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    def test_return_project_success(self, mock_send_notif):
+        """
+        PATCH /projects/{id}/return .
+
+        - A manager user can return a project
+        - A comment must be given, and it must not be blank or whitespaces
+        - The project is updated accordingly
+        - A project comment is created with the given text
+        - A notification is sent
+        """
+        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
+        self.project.save(update_fields=["project_status"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.general_client.post(self._url("return_project"), data={"comment": "Please update some data."})
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_DRAFT_PROCESSED)
+        self.assertTrue(ProjectComment.objects.filter(project=self.project, text="Please update some data.", is_visible=True).exists())
+        mock_send_notif.assert_called_once()
+
+    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    def test_retake_project_success(self, mock_send_notif):
+        """
+        PATCH /projects/{id}/retake .
+
+        - A manager user can retake a project
+        - The project is updated accordingly
+        - No notification is sent
+        """
+        self.project.project_status = Project.ProjectStatus.PROJECT_DRAFT_PROCESSED
+        self.project.save(update_fields=["project_status"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.general_client.post(self._url("retake_project"), data={})
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_PROCESSING)
+        self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
+        mock_send_notif.assert_not_called()

@@ -7,7 +7,7 @@ from plana.apps.projects.models import ProjectComment, Project
 from plana.apps.projects.notifications import send_project_status_update_notification
 
 
-def apply_project_workflow_transition(request, project_obj, new_status, comment, needs_id):
+def apply_project_workflow_transition(request, project_obj, new_status, comment, needs_id=False):
     with transaction.atomic():
         # Save new status + manual identifier if needed
         if needs_id:
