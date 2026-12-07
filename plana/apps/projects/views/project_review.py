@@ -2,16 +2,12 @@
 
 import datetime
 
-from django.conf import settings
 from django.utils.translation import gettext_lazy as _
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, response, status
-from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import AllowAny, DjangoModelPermissions, IsAuthenticated
+from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 
-from plana.apps.commissions.models import Commission, CommissionFund
 from plana.apps.projects.models.project import Project
-from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
 from plana.apps.projects.serializers.project_review import (
     ProjectReviewSerializer,
     ProjectReviewUpdateSerializer,
@@ -20,6 +16,10 @@ from plana.apps.projects.serializers.project_review import (
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
+@extend_schema_view(
+    get=extend_schema(tags=["projects/review"]),
+    patch=extend_schema(tags=["projects/review"])
+)
 class ProjectReviewRetrieveUpdate(generics.RetrieveUpdateAPIView):
     """/projects/{id}/review route."""
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
@@ -33,14 +33,6 @@ class ProjectReviewRetrieveUpdate(generics.RetrieveUpdateAPIView):
             self.serializer_class = ProjectReviewSerializer
         return super().get_serializer_class()
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectReviewSerializer,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        }
-    )
     def get(self, request, *args, **kwargs):
         """Retrieve a project review with all its details."""
         project = self.get_object()
@@ -57,15 +49,6 @@ class ProjectReviewRetrieveUpdate(generics.RetrieveUpdateAPIView):
 
         return self.retrieve(request, *args, **kwargs)
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectReviewUpdateSerializer,
-            status.HTTP_400_BAD_REQUEST: None,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        }
-    )
     def patch(self, request, *args, **kwargs):
         """Update project review details."""
         project = self.get_object()
