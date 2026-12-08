@@ -10,7 +10,10 @@ from sentry_sdk.integrations.django import DjangoIntegration
 
 
 def load_key(keyfile):
-    """Load JWT and AGE keys."""
+    """
+    Load JWT and AGE keys
+    Also used to load SAML2 certs and keys
+    """
     try:
         keyfile = SITE_ROOT / "keys" / keyfile
         with open(keyfile, "r") as file:
@@ -268,7 +271,7 @@ THIRD_PARTY_APPS = [
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
-    "allauth_cas",
+    "allauth.socialaccount.providers.saml",
     "rest_framework_simplejwt",
     'django_filters',
     "dj_rest_auth",
@@ -579,13 +582,59 @@ ACCOUNT_USERNAME_BLACKLIST = [
     "campulse-etu",
 ]
 
-SOCIALACCOUNT_ADAPTER = "plana.apps.users.adapter.SocialAccountAdapter"
-SOCIALACCOUNT_EMAIL_VERIFICATION = False
+#SOCIALACCOUNT_ADAPTER = "plana.apps.users.adapter.SocialAccountAdapter"
+SOCIALACCOUNT_ADAPTER = "plana.apps.users.adapter.Saml2SocialAccountAdapter"
+SOCIALACCOUNT_AUTO_SIGNUP = True
+#SOCIALACCOUNT_EMAIL_VERIFICATION = False
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
 SOCIALACCOUNT_EMAIL_REQUIRED = True
+LOGIN_REDIRECT_URL = "/users/auth/user/"
+
+
+# Session cookies setting for dev purposes
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_DOMAIN = None
+
+# Service Provider Keys and certs
+SAML2_SP_PRIVATE_KEY = environ.get("SAML2_SP_PRIVATE_KEY", load_key("sp.key"))
+SAML2_SP_X509_CERT = environ.get("SAML2_SP_X509_CERT", load_key("sp.crt"))
+SAML2_IDP_X509_CERT = environ.get("SAML2_IDP_X509_CERT", load_key("idp.pem"))
 
 SOCIALACCOUNT_PROVIDERS = {
-    "cas": {
-        "VERIFIED_EMAIL": True,
+    "saml": {
+        "APPS": [
+            {
+                "client_id": "shibboleth",
+                "name": "Shibboleth IdP",
+                "settings": {
+                    "entity_id": "http://localhost:8000/users/accounts/saml/shibboleth/metadata/",
+                    "attribute_mapping": {
+                        "username": "eduPersonPrincipalName",
+                        "email": "mail",
+                        "first_name": "givenName",
+                        "last_name": "sn",
+                        "affiliation": "eduPersonPrincipalAffiliation",
+                        "code_institution": "supannEtablissement",
+                    },
+                    "sp_config": {
+                        "x509cert": SAML2_SP_X509_CERT,
+                        "privateKey": SAML2_SP_PRIVATE_KEY,
+                    },
+                    "idp": {
+                        "entity_id": "http://localhost:8080/simplesaml/saml2/idp/metadata.php",
+                        "sso_url": "http://localhost:8080/simplesaml/saml2/idp/SSOService.php",
+                        "x509cert": SAML2_IDP_X509_CERT,
+                    },
+                    "advanced": {
+                        "allow_repeat_attribute_name": True,
+                        "want_assertions_signed": True,
+                        "want_name_id": True,
+                    },
+                },
+            }
+        ]
     }
 }
 

@@ -4,15 +4,12 @@ import re
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
-from allauth_cas.views import CASAdapter as AllAuthCASAdapter
 from django.conf import settings
 from django.contrib.sites.shortcuts import get_current_site
 
 from plana.apps.users.models.user import User
 from plana.libs.mail_template.models import MailTemplate
 from plana.utils import send_mail
-
-from .provider import CASProvider
 
 
 class PlanAAdapter(DefaultAccountAdapter):
@@ -61,17 +58,32 @@ class PlanAAdapter(DefaultAccountAdapter):
         )
 
 
-class SocialAccountAdapter(DefaultSocialAccountAdapter):
-    """Default adapter for CAS accounts."""
+class Saml2SocialAccountAdapter(DefaultSocialAccountAdapter):
+    def pre_social_login(self, request, sociallogin):
+        """Try to link existing users to new sociallogin based on their email address"""
+        if sociallogin.is_existing:
+            return
+        email = sociallogin.user.email
+        if email:
+            SocialUser = sociallogin.user.__class__
+            try:
+                existing_user = SocialUser.objects.get(email__iexact=email)
+                sociallogin.connect(request, existing_user)
+            except User.DoesNotExist:
+                pass
 
+    def populate_user(self, request, sociallogin, data):
+        """Fills the user attributes from the provider's JWT claims"""
+        # TODO : auto-verified email address
+        print(data)
+        user = super().populate_user(request, sociallogin, data)
 
-class CASAdapter(AllAuthCASAdapter):
-    """Subclass CASAdapter to give the configuration as a CAS client."""
+        user.username = data.get("username", user.username)
+        user.email = data.get("email", user.email)
+        user.first_name = data.get("first_name", user.first_name)
+        user.last_name = data.get("last_name", user.last_name)
 
-    provider_id = CASProvider.id
-    url = settings.CAS_SERVER
-    version = int(settings.CAS_VERSION)
+        affiliation = data.get("affiliation", "")
+        user.is_student = settings.CAS_ATTRIBUTES_VALUES["is_student"] == affiliation
 
-    def get_provider(self, request):
-        """Get the provider."""
-        return self.provider
+        return user

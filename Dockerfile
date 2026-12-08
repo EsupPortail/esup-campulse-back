@@ -23,6 +23,11 @@ RUN set -ex \
     # Weasyprint dependencies
         libpango-1.0-0 \
         libpangoft2-1.0-0 \
+    # SAML2
+        libxml2-dev \
+        libxmlsec1-dev \
+        libxmlsec1-openssl \
+        pkg-config \
     && localedef -i fr_FR -c -f UTF-8 -A /usr/share/locale/locale.alias fr_FR.UTF-8 \
     && ln -fs /usr/share/zoneinfo/Europe/Paris /etc/localtime \
     && dpkg-reconfigure --frontend noninteractive tzdata \
