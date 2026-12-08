@@ -186,7 +186,7 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
                 commissionfund__projectcommissionfund__is_validated_by_admin=True
             ).distinct().values_list("acronym", flat=True)
             commission_scheduled_time = (
-                _("From {commission_scheduled_time}").format(commission_scheduled_time=commission.scheduled_time)
+                _("From {commission_scheduled_time}").format(commission_scheduled_time=commission.scheduled_time.strftime("%H:%M"))
                 if commission.scheduled_time
                 else ""
             )
