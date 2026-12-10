@@ -74,7 +74,6 @@ class Saml2SocialAccountAdapter(DefaultSocialAccountAdapter):
 
     def populate_user(self, request, sociallogin, data):
         """Fills the user attributes from the provider's JWT claims"""
-        # TODO : auto-verified email address
         print(data)
         user = super().populate_user(request, sociallogin, data)
 
@@ -87,3 +86,10 @@ class Saml2SocialAccountAdapter(DefaultSocialAccountAdapter):
         user.is_student = settings.CAS_ATTRIBUTES_VALUES["is_student"] == affiliation
 
         return user
+
+    def is_email_verified(self, provider, email):
+        """If user is from saml endpoint, auto-validate its email address"""
+        provider_id = getattr(provider, "id", provider)
+        if provider_id == "saml":
+            return True
+        return super().is_email_verified(provider, email)
