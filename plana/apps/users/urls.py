@@ -17,6 +17,7 @@ from .views.group_institution_fund_user import (
     GroupInstitutionFundUserListCreate,
     GroupInstitutionFundUserRetrieve,
 )
+from .views.saml import Saml2JwtCallbackView
 from .views.user import UserListCreate, UserRetrieveUpdateDestroy
 from .views.user_auth import (
     PasswordResetConfirm,
@@ -31,6 +32,7 @@ urlpatterns = [
     path("<int:pk>", UserRetrieveUpdateDestroy.as_view(), name="user_detail"),
     path("auth/user/", UserAuthView.as_view(), name="rest_user_details"),
     path("auth/registration/", RegisterView.as_view(), name="rest_user_registration"),
+    path("auth/saml/complete/", Saml2JwtCallbackView.as_view(), name="saml_complete"),
 #    path("auth/registration/cas/", CASDataRegisterView.as_view(), name="rest_user_registration_cas_data"),
     path("auth/", include("dj_rest_auth.urls")),
     re_path(

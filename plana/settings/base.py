@@ -202,6 +202,7 @@ TEMPLATES = [
 ########
 
 CORS_ORIGIN_ALLOW_ALL = True
+CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = (
     "x-requested-with",
     "content-type",
@@ -588,7 +589,13 @@ SOCIALACCOUNT_AUTO_SIGNUP = True
 #SOCIALACCOUNT_EMAIL_VERIFICATION = False
 SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
 SOCIALACCOUNT_EMAIL_REQUIRED = True
-LOGIN_REDIRECT_URL = "/users/auth/user/"
+# Why need both ?
+SOCIALACCOUNT_LOGIN_REDIRECT_URL = "/users/auth/saml/complete/"
+LOGIN_REDIRECT_URL = "/users/auth/saml/complete/"
+FRONTEND_SAML_REDIRECT_URL = "http://localhost:3000/register"
+# Auto-link old user accounts to saml is previously local
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 
 
 # Session cookies setting for dev purposes
@@ -638,6 +645,7 @@ SOCIALACCOUNT_PROVIDERS = {
 
 # Using SimpleJWT with dj-rest-auth
 SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=1),
     "ALGORITHM": "RS256",
     "SIGNING_KEY": environ.get("JWT_SIGNING_KEY", load_key("jwt-private-key.pem")),
