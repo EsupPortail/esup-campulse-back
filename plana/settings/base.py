@@ -618,16 +618,14 @@ SOCIALACCOUNT_PROVIDERS = {
                         "affiliation": "eduPersonPrincipalAffiliation",
                         "code_institution": "supannEtablissement",
                     },
-                    "sp_config": {
-                        "x509cert": SAML2_SP_X509_CERT,
-                        "privateKey": SAML2_SP_PRIVATE_KEY,
-                    },
                     "idp": {
                         "entity_id": "http://localhost:8080/simplesaml/saml2/idp/metadata.php",
                         "sso_url": "http://localhost:8080/simplesaml/saml2/idp/SSOService.php",
                         "x509cert": SAML2_IDP_X509_CERT,
                     },
                     "advanced": {
+                        "x509cert": SAML2_SP_X509_CERT,
+                        "private_key": SAML2_SP_PRIVATE_KEY,
                         "allow_repeat_attribute_name": True,
                         "want_assertions_signed": True,
                         "want_name_id": True,
