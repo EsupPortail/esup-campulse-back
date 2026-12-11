@@ -17,8 +17,8 @@ class Saml2JwtCallbackView(APIView):
         refresh = RefreshToken.for_user(request.user)
         response = redirect(settings.FRONTEND_SAML_REDIRECT_URL)
 
-        secure = not settings.DEBUG
-        samesite = "None" if secure else "Lax"
+        secure = True
+        samesite = "None"
 
         response.set_cookie(
             key="access_token",
