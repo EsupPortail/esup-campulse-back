@@ -33,6 +33,11 @@ class ProjectSerializer(serializers.ModelSerializer):
     project_commission_funds = ProjectCommissionFundMinimalDataSerializer(many=True, read_only=True, source="projectcommissionfund_set")
     bearer_overdue_review_count = serializers.IntegerField(read_only=True)
     review_overdue_days = serializers.IntegerField(read_only=True)
+    available_actions = serializers.SerializerMethodField("get_available_actions")
+
+    def get_available_actions(self, project) -> list:
+        """Returns a list of available actions for the project based on user and status."""
+        return project.available_actions(self.context["request"].user)
 
     class Meta:
         model = Project
@@ -69,6 +74,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "project_commission_funds",
             "bearer_overdue_review_count",
             "review_overdue_days",
+            "available_actions",
         ]
 
 
@@ -129,6 +135,7 @@ class ProjectPartialDataSerializer(serializers.ModelSerializer):
     association_user = AssociationUserSerializer(read_only=True)
     project_commission_funds = ProjectCommissionFundMinimalDataSerializer(many=True, read_only=True, source="projectcommissionfund_set")
     review_overdue_days = serializers.IntegerField(read_only=True)
+    available_actions = serializers.SerializerMethodField("get_available_actions")
 
     @extend_schema_field(OpenApiTypes.STR)
     def get_budget_file(self, project):
@@ -140,6 +147,10 @@ class ProjectPartialDataSerializer(serializers.ModelSerializer):
             return reverse('document_upload_file_retrieve', args=[budget_file.id])
         except ObjectDoesNotExist:
             return None
+
+    def get_available_actions(self, project) -> list:
+        """Returns a list of available actions for the project based on user and status."""
+        return project.available_actions(self.context["request"].user)
 
     class Meta:
         model = Project
@@ -158,6 +169,7 @@ class ProjectPartialDataSerializer(serializers.ModelSerializer):
             "budget_file",
             "project_commission_funds",
             "review_overdue_days",
+            "available_actions",
         ]
 
 
