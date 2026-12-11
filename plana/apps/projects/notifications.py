@@ -64,12 +64,15 @@ def send_pcf_notification_mail_with_attachments(request, pcf: ProjectCommissionF
     # Initializing data
     project = pcf.project
     fund = pcf.commission_fund.fund
+    commission = pcf.commission_fund.commission
     current_site = get_current_site(request)
     context = {
         "site_domain": current_site.domain,
         "site_name": current_site.name,
         "project_name": project.name,
         "fund_name": fund.name,
+        "commission_name": commission.name,
+        "commission_date": commission.commission_date
     }
 
     # If wrong given notification type do nothing
@@ -170,17 +173,20 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
         }
         if not (template_code := mail_templates_codes_by_status.get(project.project_status)):
             return {}
+        commission = project.commission
         validator_context = {
             "template_code": template_code,
             "to": project.get_project_owner_data().get("email"),
-            "manager_email_address": ','.join(project.get_project_default_manager_emails())
+            "manager_email_address": ','.join(project.get_project_default_manager_emails()),
+            "project_name": project.name,
+            "commission_name": commission.name,
+            "commission_date": commission.commission_date,
         }
         if project.project_status == "PROJECT_VALIDATED":
             # TODO : Better history model
             History.objects.create(
                 action_title="PROJECT_VALIDATED", action_user_id=request.user.pk, project_id=project.id
             )
-            commission = Commission.objects.filter(commissionfund__projectcommissionfund__project=project).first()
             funds = Fund.objects.filter(
                 commissionfund__projectcommissionfund__project_id=project.pk,
                 commissionfund__projectcommissionfund__is_validated_by_admin=True
@@ -191,10 +197,7 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
                 else ""
             )
             validator_context.update({
-                "project_name": project.name,
                 "fund_name": ", ".join(funds),
-                "commission_name": commission.name,
-                "commission_date": commission.commission_date,
                 "commission_scheduled_time": commission_scheduled_time,
                 "commission_location": f"{commission.building} - {commission.room} - {commission.address}",
                 "commission_additional_information": commission.additional_information,

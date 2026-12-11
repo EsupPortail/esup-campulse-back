@@ -656,7 +656,10 @@
       "body": "Bonjour,<br/><br/>L'une de vos demandes de subventionnements a été rejetée, merci de la modifier avant de la retourner à nouveau.<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
       "active": true,
       "available_vars": [
-        2
+        2,
+        15,
+        19,
+        22
       ]
     }
   },
@@ -672,7 +675,10 @@
       "active": true,
       "available_vars": [
         2,
-        6
+        6,
+        15,
+        19,
+        22
       ]
     }
   },
@@ -687,7 +693,8 @@
       "body": "Bonjour,<br/><br/>L'une des dates de commissions pour l'un de vos projets a été déplacée.<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
       "active": true,
       "available_vars": [
-        2
+        2,
+        15
       ]
     }
   },
@@ -726,7 +733,9 @@
       "active": true,
       "available_vars": [
         2,
-        15
+        15,
+        19,
+        22
       ]
     }
   },
@@ -742,7 +751,9 @@
       "active": true,
       "available_vars": [
         2,
-        15
+        15,
+        19,
+        22
       ]
     }
   },
@@ -828,7 +839,9 @@
       "available_vars": [
         2,
         6,
-        15
+        15,
+        19,
+        22
       ]
     }
   },
@@ -843,7 +856,10 @@
       "body": "Bonjour,<br/><br/>L'un de vos projets déposés sur la plate-forme est en attente de bilan.<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
       "active": true,
       "available_vars": [
-        2
+        2,
+        15,
+        19,
+        22
       ]
     }
   },
@@ -859,7 +875,9 @@
       "active": true,
       "available_vars": [
         2,
-        15
+        15,
+        19,
+        22
       ]
     }
   },
