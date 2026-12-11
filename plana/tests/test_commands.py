@@ -148,6 +148,8 @@ class CommissionExpirationCommandTest(TestCase):
         "tests/contents_setting.json",
         "tests/institutions_institution.json",
         "institutions_institutioncomponent.json",
+        "mailtemplates",
+        "mailtemplatevars",
         "tests/projects_project.json",
         "tests/projects_projectcommissionfund.json",
         "tests/users_associationuser.json",
@@ -166,7 +168,7 @@ class CommissionExpirationCommandTest(TestCase):
         ).count()
         self.assertEqual(old_project_commission_funds_count, new_project_commission_funds_count)
 
-    def test_expire_commission(self):
+    def test_expire_commission_project_draft(self):
         """Remove ProjectCommissionFund if Commission is expired."""
         expired_commission_id = 2
         expired_commission = Commission.objects.get(id=expired_commission_id)
@@ -187,6 +189,26 @@ class CommissionExpirationCommandTest(TestCase):
 
         expired_commission = Commission.objects.get(id=expired_commission_id)
         self.assertFalse(expired_commission.is_open_to_projects)
+
+    def test_expire_commission_project_draft_processed(self):
+        """Reject Project if Commission edition_date is expired."""
+        expired_commission_id = 1
+        Commission.objects.filter(id=expired_commission_id).update(edition_date="1993-12-25")
+
+        project = ProjectCommissionFund.objects.filter(commission_fund__commission_id=expired_commission_id).first().project
+        project.project_status = Project.ProjectStatus.PROJECT_DRAFT_PROCESSED
+        project.save()
+
+        call_command("cron_commission_expiration")
+
+        updated_pcf = ProjectCommissionFund.objects.filter(commission_fund__commission_id=expired_commission_id, project_id=project.pk)
+        for pcf in updated_pcf:
+            self.assertFalse(pcf.is_validated_by_admin)
+
+        project.refresh_from_db()
+        self.assertEqual(project.project_status, Project.ProjectStatus.PROJECT_REJECTED)
+
+        self.assertEqual(len(mail.outbox), 1)
 
 
 class DocumentDaysBeforeExpirationCommandTest(TestCase):
