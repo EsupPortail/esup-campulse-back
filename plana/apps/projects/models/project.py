@@ -215,7 +215,7 @@ class Project(models.Model):
                     fund_id__in=Fund.objects.filter(is_site=False).values_list("id")
                 ).values_list("id"),
             )
-            if self.association_id :
+            if self.association_id:
                 managers_emails = list(
                     Institution.objects.get(id=Association.objects.get(id=self.association_id).institution_id)
                     .default_institution_managers()
@@ -232,7 +232,7 @@ class Project(models.Model):
                         groupinstitutionfunduser__group__permissions__codename='change_user_misc')
                     .values_list('email', flat=True)
                 )
-        return managers_emails
+        return list(set(managers_emails))
 
     def get_project_owner_data(self) -> dict:
         if self.association:
