@@ -215,7 +215,7 @@ class Project(models.Model):
                     fund_id__in=Fund.objects.filter(is_site=False).values_list("id")
                 ).values_list("id"),
             )
-            if self.association_id :
+            if self.association_id:
                 managers_emails = list(
                     Institution.objects.get(id=Association.objects.get(id=self.association_id).institution_id)
                     .default_institution_managers()
@@ -232,7 +232,7 @@ class Project(models.Model):
                         groupinstitutionfunduser__group__permissions__codename='change_user_misc')
                     .values_list('email', flat=True)
                 )
-        return managers_emails
+        return list(set(managers_emails))
 
     def get_project_owner_data(self) -> dict:
         if self.association:
@@ -258,6 +258,32 @@ class Project(models.Model):
         return Commission.objects.filter(
             commissionfund__projectcommissionfund__project=self
         ).distinct()
+
+    # TODO : fix when groups data update arrives, very imperfect helper for now
+    # TODO : Maybe add custom actions from workflow too
+    def available_actions(self, user: User):
+        """
+        Returns a list with action verbs available for this project, based on :
+        - given user and its perms / perimeter
+        - project status
+        """
+        # Student
+        if (
+            self.user_id == user.pk
+            or (self.association_user and self.association_user.user_id == user.pk)
+            or user.is_president_in_association(self.association_id)
+        ):
+            if self.project_status in Project.ProjectStatus.get_unfinished_project_statuses():
+                return ["change", "delete"]
+
+        # Manager
+        if user.is_staff and self.project_status in [Project.ProjectStatus.PROJECT_PROCESSING, Project.ProjectStatus.PROJECT_REVIEW_PROCESSING]:
+            if self.association and user.is_staff_for_association(self.association_id):
+                return ["change"]
+            if self.user and user.has_perm("users.view_user_misc") and "STUDENT_MISC" in self.user.get_user_groups().values_list("name", flat=True):
+                return ["change"]
+
+        return []
 
     def can_transition_to_status(self, new_status: str) -> bool:
         """

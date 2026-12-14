@@ -41,6 +41,7 @@ class ProjectFilter(filters.FilterSet):
     edition_date = filters.DateFromToRangeFilter()
     category = filters.NumberFilter(field_name="categories")
     with_only_overdue_reviews = filters.BooleanFilter(method="filter_with_only_overdue_reviews")
+    with_other_members_projects = filters.BooleanFilter(method="filter_with_other_members_projects")
 
     def filter_name(self, queryset, name, value):
         return queryset.filter(name__nospaces__unaccent__icontains=value.replace(" ", ""))
@@ -81,6 +82,18 @@ class ProjectFilter(filters.FilterSet):
             )
         return queryset
 
+    def filter_with_other_members_projects(self, queryset, name, value):
+        """
+        Boolean filter with two specific filtering for display purposes
+        True : Does nothing, returns the queryset as is
+        False : Only returns projects that the request user can actually manage
+            (exclude projects from other association members except if user can be president in association)
+        """
+        if value is False:
+            user = self.request.user
+            other_members_projects = [project.pk for project in queryset if not user.can_edit_project(project)]
+            return queryset.exclude(pk__in=other_members_projects)
+        return queryset
 
     class Meta:
         model = Project
