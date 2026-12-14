@@ -7,9 +7,10 @@ from django.db import models
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
-from rest_framework import generics, response, status
+from rest_framework import generics, response, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.generics import get_object_or_404
-from rest_framework.permissions import AllowAny, DjangoModelPermissions, IsAuthenticated
+from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 
 from plana.apps.associations.models.association import Association
 from plana.apps.commissions.models import Commission, CommissionFund, Fund
@@ -19,11 +20,13 @@ from plana.apps.projects.models.project_commission_fund import ProjectCommission
 from plana.apps.projects.serializers.project_commission_fund import (
     ProjectCommissionFundDataSerializer,
     ProjectCommissionFundSerializer,
+    ProjectCommissionFundAllocationSerializer, ProjectCommissionFundRejectionSerializer,
+    ProjectCommissionFundValidationSerializer,
 )
 from ..filters import ProjectCommissionFundFilter
 
 from plana.decorators import capture_queries
-from ..permissions import CanAccessOrEditProjectPermission
+from ..permissions import CanAccessOrEditProjectPermission, ManageWorkflowProjectPermission
 
 
 @extend_schema(
@@ -226,3 +229,66 @@ class ProjectCommissionFundUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
         project.edition_date = datetime.date.today()
         project.save()
         return super().perform_destroy(instance)
+
+
+# TODO : unittests
+@extend_schema(tags=["projects/commission_funds"])
+class ProjectCommissionFundWorkflowViewSet(viewsets.GenericViewSet):
+    """
+    /projects/{project_id}/commission_funds/{commission_fund_id} routes
+    for dedicated workflow actions for projectcommissionfunds.
+    """
+    permission_classes = [IsAuthenticated, DjangoModelPermissions, ManageWorkflowProjectPermission]
+    http_method_names = ["post"]
+    queryset = ProjectCommissionFund.objects.all()
+
+    def get_serializer_class(self):
+        if self.action == "validate":
+            return ProjectCommissionFundValidationSerializer
+        if self.action == "reject":
+            return ProjectCommissionFundRejectionSerializer
+        if self.action == "allocate":
+            return ProjectCommissionFundAllocationSerializer
+
+    def get_object(self):
+        pcf = get_object_or_404(
+            self.get_queryset(),
+            project__in=Project.visible_objects.all(),
+            project_id=self.kwargs["project_id"],
+            commission_fund_id=self.kwargs["commission_fund_id"],
+        )
+        self.check_object_permissions(self.request, pcf)
+        return pcf
+
+    def _handle_pcf_action(self, request):
+        pcf = self.get_object()
+        serializer = self.get_serializer(instance=pcf, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["post"], url_path="validate")
+    def validate(self, request, *args, **kwargs):
+        """
+        Dedicated action to validate a project commission fund by a manager
+        A comment can be given, visible or not for project owner
+        A notification email is sent if needed : project becomes validated and/or for new comment created
+        """
+        return self._handle_pcf_action(request)
+
+    @action(detail=False, methods=["post"], url_path="reject")
+    def reject(self, request, *args, **kwargs):
+        """
+        Dedicated action to reject a project commission fund by a manager
+        A comment is mandatory and visible for project owner
+        A notification email is sent : if project becomes validated/rejected and for the new comment created
+        """
+        return self._handle_pcf_action(request)
+
+    @action(detail=False, methods=["post"], url_path="allocate")
+    def allocate(self, request, *args, **kwargs):
+        """
+        Dedicated action to allocate funds to a project by a manager
+        A comment is mandatory and a notification email is sent to inform the project owner of the decision made
+        """
+        return self._handle_pcf_action(request)

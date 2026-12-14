@@ -1213,11 +1213,11 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.assertNotEqual(self.project.manual_identifier, None)
         mock_send_notif.assert_called_once()
 
-    def test_reject_project_bad_request_missing_or_blank_comment(self):
+    def test_return_project_bad_request_missing_or_blank_comment(self):
         """
-        PATCH /projects/{id}/reject .
+        PATCH /projects/{id}/return .
 
-        - A manager user can reject a project
+        - A manager user can return a project
         - A comment must be given, and it must not be blank or whitespaces
         """
         self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
@@ -1225,54 +1225,11 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
 
         for payload in [{}, {"comment": "   "}]:
             with self.subTest(payload=payload):
-                response = self.general_client.post(self._url("reject"), data=payload)
+                response = self.general_client.post(self._url("return_project"), data=payload)
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
                 self.assertIn("comment", response.data)
 
         self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
-
-    @patch("plana.apps.projects.utils.send_project_status_update_notification")
-    def test_reject_project_success(self, mock_send_notif):
-        """
-        PATCH /projects/{id}/reject .
-
-        - A manager user can reject a project
-        - A comment must be given, and it must not be blank or whitespaces
-        - The project is updated accordingly
-        - A project comment is created with the given text
-        - A notification is sent
-        """
-        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
-        self.project.save(update_fields=["project_status"])
-
-        with self.captureOnCommitCallbacks(execute=True):
-            response = self.general_client.post(self._url("reject"), data={"comment": "Project rejected."})
-
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_REJECTED)
-        self.assertTrue(ProjectComment.objects.filter(project=self.project, text="Please rejected.", is_visible=True).exists())
-        mock_send_notif.assert_called_once()
-
-    @patch("plana.apps.projects.utils.send_project_status_update_notification")
-    def test_validate_project_success(self, mock_send_notif):
-        """
-        PATCH /projects/{id}/validate .
-
-        - A manager user can validate a project
-        - The project is updated accordingly and a notification is sent
-        """
-        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
-        self.project.save(update_fields=["project_status"])
-
-        with self.captureOnCommitCallbacks(execute=True):
-            response = self.general_client.post(self._url("validate"), data={})
-
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.project.refresh_from_db()
-        self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_VALIDATED)
-        self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
-        mock_send_notif.assert_called_once()
 
     @patch("plana.apps.projects.utils.send_project_status_update_notification")
     def test_return_project_success(self, mock_send_notif):

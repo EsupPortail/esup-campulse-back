@@ -3,7 +3,7 @@
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, generics, response, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
@@ -146,14 +146,14 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         )
 
     def get_permissions(self):
-        if self.action in ["validate", "reject", "return_project", "retake_project"]:
+        if self.action in ["return_project", "retake_project"]:
             return [IsAuthenticated(), ManageWorkflowProjectPermission()]
         elif self.action == "submit":
             return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]
         return super().get_permissions()
 
     def get_serializer_class(self):
-        if self.action in ["validate", "retake_project"]:
+        if self.action == "retake_project":
             return BaseProjectWorkflowSerializer
         if self.action == "submit":
             return ProjectSubmitSerializer
@@ -185,22 +185,6 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         A notification email is sent
         """
         return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_PROCESSING, needs_id=True)
-
-    @action(detail=True, methods=["post"], url_path="validate")
-    def validate(self, request, *args, **kwargs):
-        """
-        Dedicated action to validate a project, so it can get funds attributions
-        A notification email is sent
-        """
-        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_VALIDATED)
-
-    @action(detail=True, methods=["post"], url_path="reject")
-    def reject(self, request, *args, **kwargs):
-        """
-        Dedicated action to reject a project, so it will never get funds attributions
-        A comment is mandatory and a notification email is sent
-        """
-        return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_REJECTED)
 
     @action(detail=True, methods=["post"], url_path="return")
     def return_project(self, request, *args, **kwargs):

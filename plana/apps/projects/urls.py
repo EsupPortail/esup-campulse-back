@@ -18,7 +18,7 @@ from .views.project_comment import ProjectCommentListCreate, ProjectCommentUpdat
 from .views.project_commission_fund import (
     ProjectCommissionFundListCreate,
     ProjectCommissionFundRetrieve,
-    ProjectCommissionFundUpdateDestroy,
+    ProjectCommissionFundUpdateDestroy, ProjectCommissionFundWorkflowViewSet,
 )
 from .views.project_export import ProjectDataExport, ProjectReviewDataExport
 from .views.project_review import ProjectReviewRetrieveUpdate
@@ -89,8 +89,6 @@ urlpatterns = [
 # Workflow actions
 workflow_actions = [
     ("submit", "submit"),
-    ("validate", "validate"),
-    ("reject", "reject"),
     ("return", "return_project"),
     ("retake", "retake_project"),
 ]
@@ -102,4 +100,19 @@ urlpatterns += [
         name=f"project_workflow_{action_name}",
     )
     for url_suffix, action_name in workflow_actions
+]
+
+
+pcf_actions = [
+    ("validate", "validate"),
+    ("reject", "reject"),
+    ("allocate", "allocate"),
+]
+urlpatterns += [
+    path(
+        f"<int:project_id>/commission_funds/<int:commission_fund_id>/{url_suffix}",
+        ProjectCommissionFundWorkflowViewSet.as_view({"post": action_name}),
+        name=f"project_commission_fund_workflow_{action_name}",
+    )
+    for url_suffix, action_name in pcf_actions
 ]
