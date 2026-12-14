@@ -8,8 +8,7 @@ from rest_framework import filters, generics, response, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 
-from plana.apps.commissions.models import Fund, CommissionFund
-from plana.apps.institutions.models.institution import Institution
+from plana.apps.commissions.models import CommissionFund
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
 from plana.apps.projects.serializers.project import (
@@ -31,6 +30,7 @@ from ..utils import apply_project_workflow_transition
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
+# TODO : unittests
 class ProjectListCreate(generics.ListCreateAPIView):
     """/projects/ route."""
 
@@ -49,61 +49,29 @@ class ProjectListCreate(generics.ListCreateAPIView):
     ]
 
     def get_queryset(self):
-        request = self.request
-        queryset = Project.visible_objects.all().select_related("association", "user", "association_user").annotate_projects_data()
+        user_associations_ids = self.request.user.get_user_associations()
+        user_projects_ids = Project.visible_objects.filter(
+            models.Q(user_id=self.request.user.pk) | models.Q(association_id__in=user_associations_ids)
+        ).values_list("id")
 
-        if not request.user.has_perm("projects.view_project_any_fund"):
-            managed_funds = request.user.get_user_managed_funds()
-            if managed_funds.exists():
-                user_funds_ids = managed_funds
-            else:
-                user_funds_ids = request.user.get_user_funds()
-        else:
-            user_funds_ids = Fund.objects.all().values_list("id")
-
-        if not request.user.has_perm("projects.view_project_any_institution"):
-            user_institutions_ids = request.user.get_user_managed_institutions()
-        else:
-            user_institutions_ids = Institution.objects.all().values_list("id")
-
-        if not request.user.has_perm("projects.view_project_any_fund") or not request.user.has_perm(
-            "projects.view_project_any_institution"
-        ):
-            user_associations_ids = request.user.get_user_associations()
-            user_projects_ids = Project.visible_objects.filter(
-                models.Q(user_id=request.user.pk) | models.Q(association_id__in=user_associations_ids)
-            ).values_list("id")
-            if not request.user.has_perm("projects.view_project_any_status"):
-                queryset = queryset.filter(
-                    models.Q(id__in=user_projects_ids)
-                    | models.Q(
-                        projectcommissionfund__commission_fund__fund_id__in=user_funds_ids,
-                        project_status__in=Project.ProjectStatus.get_commissionnable_project_statuses(),
-                    )
-                    | models.Q(association__institution_id__in=user_institutions_ids)
-                )
-            else:
-                queryset = queryset.filter(
-                    models.Q(id__in=user_projects_ids)
-                    | models.Q(projectcommissionfund__commission_fund__fund_id__in=user_funds_ids)
-                    | models.Q(association__institution_id__in=user_institutions_ids)
-                )
-
-        queryset = queryset.prefetch_related(
-            models.Prefetch(
-                'projectcommissionfund_set',
-                queryset=ProjectCommissionFund.objects.select_related(
-                    'commission_fund__commission',
-                    'commission_fund__fund'
+        return (
+            Project.visible_objects.filter(id__in=user_projects_ids)
+            .exclude_other_asso_members_drafts(self.request.user)
+            .select_related("association", "user", "association_user")
+            .annotate_projects_data()
+            .prefetch_related(
+                models.Prefetch(
+                    "projectcommissionfund_set",
+                    queryset=ProjectCommissionFund.objects.select_related(
+                        "commission_fund__commission",
+                        "commission_fund__fund",
+                    ),
                 )
             )
-        ).distinct()
-
-        # FIXME : temporary solution to exclude draft projects for managers
-        if request.user.is_staff:
-            return queryset.exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).order_by_project_statuses_manage()
-
-        return queryset.order_by("edition_date")
+            .distinct()
+            .order_by_project_statuses_bearer()
+            .order_by("edition_date")
+        )
 
     def get_serializer_class(self):
         if self.request.method == "POST":
@@ -127,6 +95,72 @@ class ProjectListCreate(generics.ListCreateAPIView):
         annotated_project = Project.objects.annotate_bearer_counts().get(pk=project_instance.pk)
         read_serializer = ProjectSerializer(annotated_project, context=self.get_serializer_context())
         return response.Response(read_serializer.data, status=status.HTTP_201_CREATED)
+
+
+# TODO : unittests
+# TODO : more accurate permissions classes once extended groups rules are implemented
+class ProjectManageList(generics.ListAPIView):
+    """/projects/manage route."""
+
+    queryset = Project.objects.all()
+    filter_backends = [filters.SearchFilter, drf_filters.DjangoFilterBackend]
+    filterset_class = ProjectFilter
+    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    serializer_class = ProjectPartialDataSerializer
+    pagination_class = BasePageNumberPagination
+    search_fields = [
+        "name__nospaces__unaccent",
+        "creation_date__year",
+        "manual_identifier",
+        "user_id",
+        "association_id",
+        "commission_dates",
+    ]
+
+    def get_queryset(self):
+        # Retrieve manager or fund member authorized funds and institutions
+        managed_funds = self.request.user.get_user_managed_funds()
+        user_funds_ids = managed_funds if managed_funds.exists() else self.request.user.get_user_funds()
+        user_institutions_ids = self.request.user.get_user_managed_institutions()
+
+        return (
+            Project.visible_objects.all()
+            .select_related("association", "user", "association_user")
+            .annotate_projects_data()
+            .filter(
+                # Fund members
+                models.Q(
+                    projectcommissionfund__commission_fund__fund_id__in=user_funds_ids,
+                    project_status__in=Project.ProjectStatus.get_commissionnable_project_statuses(),
+                )
+                # Managers
+                | models.Q(association__institution_id__in=user_institutions_ids)
+            )
+            .exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT)
+            .prefetch_related(
+                models.Prefetch(
+                    'projectcommissionfund_set',
+                    queryset=ProjectCommissionFund.objects.select_related(
+                        'commission_fund__commission',
+                        'commission_fund__fund'
+                    )
+                )
+            )
+            .distinct()
+            .order_by_project_statuses_manage()
+        )
+
+#        # FIXME : still need use of this system ?
+#        if not request.user.has_perm("projects.view_project_any_fund"):
+#            ...
+#        else:
+#            user_funds_ids = Fund.objects.all().values_list("id")
+
+#        # FIXME : still need use of this system ?
+#        if not request.user.has_perm("projects.view_project_any_institution"):
+#            user_institutions_ids = request.user.get_user_managed_institutions()
+#        else:
+#            user_institutions_ids = Institution.objects.all().values_list("id")
 
 
 class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):

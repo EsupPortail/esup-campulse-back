@@ -7,7 +7,7 @@ from .views.project import (
     ProjectCommissionPostponeView,
     ProjectListCreate,
     ProjectRetrieveUpdateDestroy,
-    ProjectStatusUpdate, ProjectStatusWorkflowViewSet,
+    ProjectStatusUpdate, ProjectStatusWorkflowViewSet, ProjectManageList,
 )
 from .views.project_category import (
     ProjectCategoryDestroy,
@@ -25,6 +25,7 @@ from .views.project_review import ProjectReviewRetrieveUpdate
 
 urlpatterns = [
     path("", ProjectListCreate.as_view(), name="project_list_create"),
+    path("manage", ProjectManageList.as_view(), name="project_manage_list"),
     path(
         "<int:pk>",
         ProjectRetrieveUpdateDestroy.as_view(),

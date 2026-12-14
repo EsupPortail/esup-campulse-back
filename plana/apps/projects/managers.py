@@ -7,6 +7,7 @@ from django.db.models import (
     Case,
     Count,
     DurationField,
+    Exists,
     ExpressionWrapper,
     F,
     IntegerField,
@@ -91,7 +92,7 @@ class ProjectQuerySet(models.QuerySet):
 
     def order_by_project_statuses_manage(self):
         """
-        Order a projects list by specific statuses priorities
+        Order a projects list by specific statuses priorities for projects validators (managers, member funds)
         """
         from plana.apps.projects.models import Project
         status_order = [
@@ -117,3 +118,65 @@ class ProjectQuerySet(models.QuerySet):
                 output_field=IntegerField(),
             )
         ).order_by("status_priority", "manual_identifier", "pk")
+
+    def exclude_other_asso_members_drafts(self, user):
+        """
+        Specific for projects list dedicated to student endpoint
+        Exclude from the queryset all the draft projects the authenticated user should not be able to manipulate
+        -> Projects from other members of its associations, except if he has presidency rights on it
+        """
+        from plana.apps.projects.models import Project
+        from plana.apps.users.models import AssociationUser
+        today = timezone.localdate()
+
+        is_president = Exists(
+            AssociationUser.objects.filter(
+                user=user,
+                association_id=OuterRef("association_id"),
+                is_validated_by_admin=True,
+            ).filter(
+                models.Q(is_president=True)
+                | (
+                        (models.Q(can_be_president_from__isnull=False) | models.Q(can_be_president_to__isnull=False))
+                        & (models.Q(can_be_president_from__isnull=True) | models.Q(can_be_president_from__lte=today))
+                        & (models.Q(can_be_president_to__isnull=True) | models.Q(can_be_president_to__gte=today))
+                )
+            )
+        )
+        is_project_owner = models.Q(association_user_id=user.pk) | models.Q(user_id=user.pk)
+
+        return self.exclude(
+            models.Q(project_status=Project.ProjectStatus.PROJECT_DRAFT)
+            & ~is_project_owner
+            & ~is_president
+        )
+
+    def order_by_project_statuses_bearer(self):
+        """
+        Order a projects list by specific statuses priorities for projects bearers (students)
+        """
+        from plana.apps.projects.models import Project
+        status_order = [
+            Project.ProjectStatus.PROJECT_REVIEW_DRAFT,
+            Project.ProjectStatus.PROJECT_REVIEW_DRAFT_PROCESSED,
+            Project.ProjectStatus.PROJECT_DRAFT_PROCESSED,
+            Project.ProjectStatus.PROJECT_DRAFT,
+            Project.ProjectStatus.PROJECT_PROCESSING,
+            Project.ProjectStatus.PROJECT_VALIDATED,
+            Project.ProjectStatus.PROJECT_REVIEW_PROCESSING,
+            Project.ProjectStatus.PROJECT_REVIEW_VALIDATED,
+            Project.ProjectStatus.PROJECT_CANCELED,
+            Project.ProjectStatus.PROJECT_REJECTED,
+        ]
+        whens = [
+            When(project_status=status_value, then=Value(index))
+            for index, status_value in enumerate(status_order)
+        ]
+        return self.annotate(
+            status_priority=Case(
+                *whens,
+                default=Value(len(status_order)),
+                output_field=IntegerField(),
+            )
+        ).order_by("status_priority", "edition_date", "pk")
+
