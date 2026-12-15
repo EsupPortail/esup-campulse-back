@@ -90,6 +90,7 @@ urlpatterns = [
 # Workflow actions
 workflow_actions = [
     ("submit", "submit"),
+    ("transfer", "transfer"),
     ("return", "return_project"),
     ("retake", "retake_project"),
 ]

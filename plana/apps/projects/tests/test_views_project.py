@@ -676,38 +676,6 @@ class ProjectsViewsTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("dates_inconsistency", response.data)
 
-    def test_patch_project_wrong_association_user(self):
-        """
-        PATCH /projects/{id} .
-
-        - The route can be accessed by a student user.
-        - A linked user from an association cannot be added to a user project.
-        """
-        project_data = {"association_user": 2}
-        response = self.student_misc_client.patch(
-            reverse("project_retrieve_update_destroy", kwargs={"pk": 1}),
-            data=project_data,
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("affectation_inconsistency", response.data)
-
-    def test_patch_project_association_wrong_user(self):
-        """
-        PATCH /projects/{id} .
-
-        - The route can be accessed by a student user.
-        - The linked user from the association must be correct.
-        """
-        project_data = {"association_user": 2}
-        response = self.student_president_client.patch(
-            reverse("project_retrieve_update_destroy", kwargs={"pk": 2}),
-            data=project_data,
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("wrong_association", response.data)
-
     def test_patch_project_commission_dates_past(self):
         """
         PATCH /projects/{id} .
@@ -1119,7 +1087,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
 
     def test_submit_project_bad_request_no_commission(self):
         """
-        PATCH /projects/{id}/submit .
+        POST /projects/{id}/submit .
 
         - A student user can submit a project
         - The project must be linked to a commission to be submitted
@@ -1135,7 +1103,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
 
     def test_submit_project_bad_request_invalid_status_transition(self):
         """
-        PATCH /projects/{id}/submit .
+        POST /projects/{id}/submit .
 
         - A student user can submit a project
         - The project must have a consistent status before trying to transition to the new one
@@ -1151,7 +1119,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     @patch.object(Project, "can_still_be_edited_by_bearer", return_value=False)
     def test_submit_project_bad_request_past_edition_date(self, mock_can_edit):
         """
-        PATCH /projects/{id}/submit .
+        POST /projects/{id}/submit .
 
         - A student user can submit a project
         - The edition date must not be in the past if it's not the first submission of the project
@@ -1164,7 +1132,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     @patch.object(Project, "can_still_be_submitted_by_bearer", return_value=False)
     def test_submit_project_bad_request_past_submission_date(self, mock_can_submit):
         """
-        PATCH /projects/{id}/submit .
+        POST /projects/{id}/submit .
 
         - A student user can submit a project
         - The submission date must not be in the past if it's the first submission of the project
@@ -1180,7 +1148,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     )
     def test_submit_project_bad_request_missing_documents(self, mock_missing_docs):
         """
-        PATCH /projects/{id}/submit .
+        POST /projects/{id}/submit .
 
         - A student user can submit a project
         - There must not be any missing documents to submit the request
@@ -1194,7 +1162,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     @patch("plana.apps.projects.utils.get_missing_documents_names", return_value="")
     def test_submit_project_success(self, mock_missing_docs, mock_send_notif):
         """
-        PATCH /projects/{id}/submit .
+        POST /projects/{id}/submit .
 
         - A student user can submit a project
         - The project now has a manual_identifier
@@ -1215,7 +1183,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
 
     def test_return_project_bad_request_missing_or_blank_comment(self):
         """
-        PATCH /projects/{id}/return .
+        POST /projects/{id}/return .
 
         - A manager user can return a project
         - A comment must be given, and it must not be blank or whitespaces
@@ -1234,7 +1202,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     @patch("plana.apps.projects.utils.send_project_status_update_notification")
     def test_return_project_success(self, mock_send_notif):
         """
-        PATCH /projects/{id}/return .
+        POST /projects/{id}/return .
 
         - A manager user can return a project
         - A comment must be given, and it must not be blank or whitespaces
@@ -1257,7 +1225,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     @patch("plana.apps.projects.utils.send_project_status_update_notification")
     def test_retake_project_success(self, mock_send_notif):
         """
-        PATCH /projects/{id}/retake .
+        POST /projects/{id}/retake .
 
         - A manager user can retake a project
         - The project is updated accordingly
@@ -1274,3 +1242,44 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.assertEqual(self.project.project_status, Project.ProjectStatus.PROJECT_PROCESSING)
         self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
         mock_send_notif.assert_not_called()
+
+    def test_transfer_project_bad_request(self):
+        """
+        POST /projects/{id}/transfer .
+
+        - A student user can transfer a project
+        - The project cannot be transferred to a user from a different association
+        - The project cannot be transferred if it's in a finished status
+        - The project cannot be transferred to someone else if it's a single user project
+        """
+        response_wrong_asso = self.student_president_client.post(self._url("transfer"), data={"association_user": 2})
+        self.assertEqual(response_wrong_asso.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("association_user_inconsistency", response_wrong_asso.data)
+
+        self.project.project_status = Project.ProjectStatus.PROJECT_REJECTED
+        self.project.save(update_fields=["project_status"])
+        response_wrong_status = self.student_president_client.post(self._url("transfer"), data={"association_user": 1})
+        self.assertEqual(response_wrong_status.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("archived_project", response_wrong_status.data)
+
+        self.project.user_id = self.student_president_user_id
+        self.project.association = None
+        self.project.association_user = None
+        self.project.project_status = Project.ProjectStatus.PROJECT_DRAFT_PROCESSED
+        self.project.save()
+        response_wrong_project = self.student_president_client.post(self._url("transfer"), data={"association_user": 2})
+        self.assertEqual(response_wrong_project.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("affectation_inconsistency", response_wrong_project.data)
+
+    def test_transfer_project_success(self):
+        """
+        POST /projects/{id}/transfer .
+
+        - A student user can transfer a project
+        - The project association_user is updated accordingly
+        """
+        new_asso_user_id = 1
+        response = self.student_president_client.post(self._url("transfer"), data={"association_user": new_asso_user_id})
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.association_user_id, new_asso_user_id)

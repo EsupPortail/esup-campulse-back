@@ -17,7 +17,7 @@ from plana.apps.projects.serializers.project import (
     ProjectCreateSerializer,
     ProjectStatusSerializer,
     ProjectUpdateSerializer, ProjectPostponeSerializer, ProjectWorkflowSerializer, BaseProjectWorkflowSerializer,
-    ProjectSubmitSerializer,
+    ProjectSubmitSerializer, ProjectTransferSerializer,
 )
 from plana.pagination import BasePageNumberPagination
 from ..filters import ProjectFilter
@@ -182,7 +182,7 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
     def get_permissions(self):
         if self.action in ["return_project", "retake_project"]:
             return [IsAuthenticated(), ManageWorkflowProjectPermission()]
-        elif self.action == "submit":
+        elif self.action in ["submit", "transfer"]:
             return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]
         return super().get_permissions()
 
@@ -191,6 +191,8 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
             return BaseProjectWorkflowSerializer
         if self.action == "submit":
             return ProjectSubmitSerializer
+        if self.action == "transfer":
+            return ProjectTransferSerializer
         return ProjectWorkflowSerializer
 
     def _handle_status_action(self, request, new_status: str, needs_id=False):
@@ -219,6 +221,18 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         A notification email is sent
         """
         return self._handle_status_action(request, new_status=Project.ProjectStatus.PROJECT_PROCESSING, needs_id=True)
+
+    @action(detail=True, methods=["post"], url_path="submit")
+    def transfer(self, request, *args, **kwargs):
+        """
+        Dedicated action to transfer a project to someone else in an association as its bearer or president
+        This action can be done at any time in the workflow, as long as the project is not in a finished status
+        """
+        project = self.get_object()
+        serializer = self.get_serializer(instance=project, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="return")
     def return_project(self, request, *args, **kwargs):

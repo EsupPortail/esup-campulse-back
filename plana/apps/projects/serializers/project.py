@@ -170,7 +170,7 @@ class ProjectUpdateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = [f for f in BASE_PROJECT_FIELDS if f not in {"association", "user", "categories", "commission"}]
+        fields = [f for f in BASE_PROJECT_FIELDS if f not in {"association", "user", "association_user", "categories", "commission"}]
 
     def validate(self, data):
         request = self.context["request"]
@@ -194,18 +194,6 @@ class ProjectUpdateSerializer(serializers.ModelSerializer):
         # Bearer edit of an already submitted project is only possible if its commission edition_date is not in the past
         if request.user.has_perm("projects.change_project_as_bearer") and not self.instance.can_still_be_edited_by_bearer():
             raise serializers.ValidationError({"past_edition_date": _("Edition date for this commission is gone.")})
-
-        # Project affectation consistency
-        asso_user = data.get("association_user")
-        if asso_user:
-            if self.instance.user:
-                raise serializers.ValidationError({
-                    "affectation_inconsistency": _("Cannot add a user from an association.")
-                })
-            if asso_user.association_id != self.instance.association_id:
-                raise serializers.ValidationError({
-                    "wrong_association": _("The association user must be a member of the selected association.")}
-                )
 
         # Base data rules
         expired_project_commission_dates = ProjectCommissionFund.objects.filter(
@@ -325,6 +313,30 @@ class ProjectSubmitSerializer(BaseProjectWorkflowSerializer):
 class ProjectWorkflowSerializer(BaseProjectWorkflowSerializer):
     """Serializer for project workflow status transitions that needs a mandatory comment"""
     comment = serializers.CharField(allow_blank=False, trim_whitespace=True, required=True)
+
+
+class ProjectTransferSerializer(serializers.ModelSerializer):
+    """Serializer to transfer a project to someone else."""
+
+    class Meta:
+        model = Project
+        fields = ["association_user"]
+        extra_kwargs = {
+            "association_user": {"required": True, "allow_null": False}
+        }
+
+    def validate(self, data):
+        if self.instance.user:
+            raise serializers.ValidationError({
+                "affectation_inconsistency": _("A project can only have one affectation (association or user).")
+            })
+        if data["association_user"].association_id != self.instance.association_id:
+            raise serializers.ValidationError({
+                "association_user_inconsistency": _("The association user must be a member of the selected association.")
+            })
+        if self.instance.project_status in Project.ProjectStatus.get_archived_project_statuses():
+            raise serializers.ValidationError({"archived_project": _("Cannot change this project bearer anymore.")})
+        return data
 
 
 class ProjectStatusSerializer(serializers.ModelSerializer):
