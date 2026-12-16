@@ -23,7 +23,7 @@ from plana.pagination import BasePageNumberPagination
 from ..filters import ProjectFilter
 
 from ..permissions import ProjectUpdatePermission, CanAccessOrEditProjectPermission, \
-    SubmitProjectPermission, ManageWorkflowProjectPermission
+    SubmitProjectPermission, ManageWorkflowProjectPermission, PresidentProjectPermission
 from ..notifications import send_pcf_notification_mail_with_attachments
 from ..utils import apply_project_workflow_transition
 
@@ -182,8 +182,10 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
     def get_permissions(self):
         if self.action in ["return_project", "retake_project"]:
             return [IsAuthenticated(), ManageWorkflowProjectPermission()]
-        elif self.action in ["submit", "transfer"]:
+        elif self.action in "submit":
             return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]
+        elif self.action == "transfer":
+            return [IsAuthenticated(), DjangoModelPermissions(), PresidentProjectPermission()]
         return super().get_permissions()
 
     def get_serializer_class(self):

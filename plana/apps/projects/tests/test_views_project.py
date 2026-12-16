@@ -1247,10 +1247,10 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         """
         POST /projects/{id}/transfer .
 
-        - A student user can transfer a project
+        - An association president user can transfer a project from its association
         - The project cannot be transferred to a user from a different association
         - The project cannot be transferred if it's in a finished status
-        - The project cannot be transferred to someone else if it's a single user project
+        - The project cannot be transferred if it's a single user project or another association's project
         """
         response_wrong_asso = self.student_president_client.post(self._url("transfer"), data={"association_user": 2})
         self.assertEqual(response_wrong_asso.status_code, status.HTTP_400_BAD_REQUEST)
@@ -1263,19 +1263,17 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.assertIn("archived_project", response_wrong_status.data)
 
         self.project.user_id = self.student_president_user_id
-        self.project.association = None
-        self.project.association_user = None
+        self.project.association_id = 1
         self.project.project_status = Project.ProjectStatus.PROJECT_DRAFT_PROCESSED
         self.project.save()
         response_wrong_project = self.student_president_client.post(self._url("transfer"), data={"association_user": 2})
-        self.assertEqual(response_wrong_project.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("affectation_inconsistency", response_wrong_project.data)
+        self.assertEqual(response_wrong_project.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_transfer_project_success(self):
         """
         POST /projects/{id}/transfer .
 
-        - A student user can transfer a project
+        - An association president user can transfer a project from its association
         - The project association_user is updated accordingly
         """
         new_asso_user_id = 1

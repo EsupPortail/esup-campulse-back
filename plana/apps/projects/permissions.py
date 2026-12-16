@@ -58,6 +58,25 @@ class SubmitProjectPermission(permissions.BasePermission):
         return request.user.can_edit_project(project) and request.user.has_perm("projects.change_project_as_bearer")
 
 
+# TODO : unittests
+class PresidentProjectPermission(permissions.BasePermission):
+    """Custom permission to check whether the request user have president permission on a project"""
+    def has_permission(self, request, view):
+        # FIXME : replace is_staff once new extended groups rules implemented
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and not request.user.is_staff
+            and request.user.has_perm("projects.change_project")
+        )
+
+    def has_object_permission(self, request, view, obj):
+        project = getattr(obj, "project", obj)
+
+        # FIXME : replace with a clean and dedicated helper once new extended groups rules implemented
+        return request.user.is_president_in_association(project.association_id)
+
+
 class ProjectCommentUpdateDestroyPermission(permissions.BasePermission):
 
     def has_object_permission(self, request, view, obj):
