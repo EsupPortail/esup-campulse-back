@@ -1,19 +1,15 @@
 """Views directly linked to project reviews."""
 
-import datetime
-
-from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework import generics, response, status
+from rest_framework import generics
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 
 from plana.apps.projects.models.project import Project
+from plana.apps.projects.permissions import CanAccessOrEditProjectPermission
 from plana.apps.projects.serializers.project_review import (
     ProjectReviewSerializer,
     ProjectReviewUpdateSerializer,
 )
-
-DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
 @extend_schema_view(
@@ -22,7 +18,7 @@ DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 )
 class ProjectReviewRetrieveUpdate(generics.RetrieveUpdateAPIView):
     """/projects/{id}/review route."""
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, DjangoModelPermissions, CanAccessOrEditProjectPermission]
     http_method_names = ["get", "patch"]
     queryset = Project.visible_objects.all()
 
@@ -32,61 +28,3 @@ class ProjectReviewRetrieveUpdate(generics.RetrieveUpdateAPIView):
         else:
             self.serializer_class = ProjectReviewSerializer
         return super().get_serializer_class()
-
-    def get(self, request, *args, **kwargs):
-        """Retrieve a project review with all its details."""
-        project = self.get_object()
-
-        if (
-            not request.user.has_perm("projects.view_project_any_fund")
-            and not request.user.has_perm("projects.view_project_any_institution")
-            and not request.user.can_access_project(project)
-        ):
-            return response.Response(
-                {"error": _("Not allowed to retrieve this project.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        return self.retrieve(request, *args, **kwargs)
-
-    def patch(self, request, *args, **kwargs):
-        """Update project review details."""
-        project = self.get_object()
-
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        if not request.user.has_perm("projects.change_project_as_bearer"):
-            return response.Response(
-                {"error": _("Not allowed to update bearer fields for this project.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if not request.user.can_edit_project(project):
-            return response.Response(
-                {"error": _("Not allowed to update this project.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if (
-            not request.user.has_perm("projects.change_project_as_validator")
-            and project.project_status not in Project.ProjectStatus.get_review_needed_project_statuses()
-        ):
-            return response.Response(
-                {"error": _("Project review is not a draft that can be edited.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if (
-            "real_start_date" in request.data
-            and "real_end_date" in request.data
-            and datetime.datetime.strptime(request.data["real_start_date"], DATETIME_FORMAT)
-            > datetime.datetime.strptime(request.data["real_end_date"], DATETIME_FORMAT)
-        ):
-            return response.Response(
-                {"error": _("Can't set start date after end date.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        request.data["edition_date"] = datetime.date.today()
-        return self.partial_update(request, *args, **kwargs)
