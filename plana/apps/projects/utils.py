@@ -1,33 +1,9 @@
 """Utils file for projects app"""
 
-from django.db import models, transaction
+from django.db import models
 
 from plana.apps.documents.models import Document
-from plana.apps.projects.models import ProjectComment, Project
-from plana.apps.projects.notifications import send_project_status_update_notification
-
-
-def apply_project_workflow_transition(request, project_obj, new_status, comment, needs_id=False):
-    with transaction.atomic():
-        # Save new status + manual identifier if needed
-        if needs_id:
-            project_obj.apply_manual_identifier()
-        project_obj.project_status = new_status
-        project_obj.save(update_fields=["project_status"])
-
-        # Create mandatory comment
-        if comment:
-            ProjectComment.objects.create(
-                text=comment,
-                is_visible=True,
-                user=request.user,
-                project=project_obj
-            )
-
-        # Send notification email (only when all actions done)
-        transaction.on_commit(
-            lambda: send_project_status_update_notification(request=request, project_obj=project_obj)
-        )
+from plana.apps.projects.models import Project
 
 
 def get_missing_documents_names(project: Project, new_project_status: str):

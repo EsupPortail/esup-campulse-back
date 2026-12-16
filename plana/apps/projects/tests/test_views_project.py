@@ -1108,13 +1108,13 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         - A student user can submit a project
         - The project must have a consistent status before trying to transition to the new one
         """
-        self.project.project_status = Project.ProjectStatus.PROJECT_VALIDATED
+        self.project.project_status = Project.ProjectStatus.PROJECT_PROCESSING
         self.project.save(update_fields=["project_status"])
 
         response = self.student_president_client.post(self._url("submit"), data={}, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("status", response.data)
+        self.assertIn("current_status", response.data)
 
     @patch.object(Project, "can_still_be_edited_by_bearer", return_value=False)
     def test_submit_project_bad_request_past_edition_date(self, mock_can_edit):
@@ -1158,7 +1158,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("missing_documents", response.data)
 
-    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    @patch("plana.apps.projects.serializers.project.send_project_status_update_notification")
     @patch("plana.apps.projects.utils.get_missing_documents_names", return_value="")
     def test_submit_project_success(self, mock_missing_docs, mock_send_notif):
         """
@@ -1199,7 +1199,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
 
         self.assertEqual(ProjectComment.objects.filter(project=self.project).count(), 0)
 
-    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    @patch("plana.apps.projects.serializers.project.send_project_status_update_notification")
     def test_return_project_success(self, mock_send_notif):
         """
         POST /projects/{id}/return .
@@ -1222,7 +1222,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.assertTrue(ProjectComment.objects.filter(project=self.project, text="Please update some data.", is_visible=True).exists())
         mock_send_notif.assert_called_once()
 
-    @patch("plana.apps.projects.utils.send_project_status_update_notification")
+    @patch("plana.apps.projects.serializers.project.send_project_status_update_notification")
     def test_retake_project_success(self, mock_send_notif):
         """
         POST /projects/{id}/retake .

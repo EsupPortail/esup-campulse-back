@@ -1,7 +1,7 @@
 """Serializers describing fields used on projects."""
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import models
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -14,7 +14,7 @@ from plana.apps.commissions.models import Commission
 from plana.apps.commissions.serializers.commission import CommissionMinimalDataSerializer
 from plana.apps.documents.models.document import Document
 from plana.apps.documents.models.document_upload import DocumentUpload
-from plana.apps.projects.models import ProjectCommissionFund
+from plana.apps.projects.models import ProjectCommissionFund, ProjectComment
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.serializers.category import CategorySerializer
 from plana.apps.projects.serializers.project_commission_fund import ProjectCommissionFundMinimalDataSerializer
@@ -271,28 +271,30 @@ class ProjectPartialDataSerializer(serializers.ModelSerializer):
         ]
 
 
-class BaseProjectWorkflowSerializer(serializers.Serializer):
+class BaseProjectWorkflowSerializer(serializers.ModelSerializer):
     """Base serializer for project workflow status transitions"""
+
+    class Meta:
+        model = Project
+        fields = []
+
     def validate(self, data):
         project = self.instance
-
         # Cannot update project status if no commission to apply to
         if not project.commission:
             raise serializers.ValidationError({"no_commission": _("A project must be linked to a commission to update its status.")})
-
-        new_status = self.context.get("new_status")
-        if not project.can_transition_to_status(new_status):
-            raise serializers.ValidationError({"status": _("Cannot validate project from its current status.")})
         return data
 
 
 class ProjectSubmitSerializer(BaseProjectWorkflowSerializer):
-    """Serializer for project workflow status transitions that needs a mandatory comment"""
+    """Serializer for project submit workflow step transition"""
 
     def validate(self, data):
         super_data = super().validate(data)
         project = self.instance
         new_status = self.context.get("new_status")
+        if project.project_status not in Project.ProjectStatus.get_unfinished_project_statuses():
+            raise serializers.ValidationError({"current_status": _("Cannot submit this project with its current status.")})
 
         # Only if commission edition_date is not in the past for bearer for some statuses
         if not project.can_still_be_edited_by_bearer():
@@ -307,12 +309,69 @@ class ProjectSubmitSerializer(BaseProjectWorkflowSerializer):
             raise serializers.ValidationError({"missing_documents": _(f"Missing documents : {missing_documents_names}.")})
 
         super_data["processing_date"] = timezone.now()
+        super_data["project_status"] = Project.ProjectStatus.PROJECT_PROCESSING
         return super_data
 
+    def update(self, instance, validated_data):
+        request = self.context["request"]
+        with transaction.atomic():
+            # Save new status + manual identifier for first submit
+            project = super().update(instance, validated_data)
+            project.apply_manual_identifier()
 
-class ProjectWorkflowSerializer(BaseProjectWorkflowSerializer):
-    """Serializer for project workflow status transitions that needs a mandatory comment"""
+            # Send notification email (only when all actions done)
+            transaction.on_commit(
+                lambda: send_project_status_update_notification(request=request, project_obj=project)
+            )
+        return project
+
+
+class ProjectReturnSerializer(BaseProjectWorkflowSerializer):
+    """Serializer for project return workflow step transition, needs a mandatory comment"""
     comment = serializers.CharField(allow_blank=False, trim_whitespace=True, required=True)
+
+    class Meta(BaseProjectWorkflowSerializer.Meta):
+        fields = ["comment"]
+
+    def validate(self, data):
+        super_data = super().validate(data)
+        project = self.instance
+        if project.project_status != Project.ProjectStatus.PROJECT_PROCESSING:
+            raise serializers.ValidationError({"current_status": _("Cannot return this project with its current status.")})
+        super_data["project_status"] = Project.ProjectStatus.PROJECT_DRAFT_PROCESSED
+        return super_data
+
+    def update(self, instance, validated_data):
+        request = self.context["request"]
+        with transaction.atomic():
+            # Save new status + manual identifier if needed
+            project = super().update(instance, validated_data)
+
+            # Create mandatory comment
+            ProjectComment.objects.create(
+                text=validated_data["comment"],
+                is_visible=True,
+                user=request.user,
+                project=project
+            )
+
+            # Send notification email (only when all actions done)
+            transaction.on_commit(
+                lambda: send_project_status_update_notification(request=request, project_obj=project)
+            )
+        return project
+
+
+class ProjectRetakeSerializer(BaseProjectWorkflowSerializer):
+    """Serializer for project retake workflow step transition"""
+
+    def validate(self, data):
+        super_data = super().validate(data)
+        project = self.instance
+        if project.project_status not in Project.ProjectStatus.get_unfinished_project_statuses():
+            raise serializers.ValidationError({"current_status": _("Cannot retake this project with its current status.")})
+        super_data["project_status"] = Project.ProjectStatus.PROJECT_PROCESSING
+        return super_data
 
 
 class ProjectTransferSerializer(serializers.ModelSerializer):
