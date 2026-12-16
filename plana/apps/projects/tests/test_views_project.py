@@ -1083,7 +1083,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
     def _url(self, action_name: str, pk: int | None = None) -> str:
         """Builds dynamic url for each action"""
         target_pk = pk or self.project.pk
-        return reverse(f"project_workflow_{action_name}", kwargs={"pk": target_pk})
+        return reverse(f"project_workflow-{action_name}", kwargs={"pk": target_pk})
 
     def test_submit_project_bad_request_no_commission(self):
         """
@@ -1193,7 +1193,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
 
         for payload in [{}, {"comment": "   "}]:
             with self.subTest(payload=payload):
-                response = self.general_client.post(self._url("return_project"), data=payload)
+                response = self.general_client.post(self._url("return-project"), data=payload)
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
                 self.assertIn("comment", response.data)
 
@@ -1214,7 +1214,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.project.save(update_fields=["project_status"])
 
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.general_client.post(self._url("return_project"), data={"comment": "Please update some data."})
+            response = self.general_client.post(self._url("return-project"), data={"comment": "Please update some data."})
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.project.refresh_from_db()
@@ -1235,7 +1235,7 @@ class ProjectStatusWorkflowViewSetTestCase(TestCase):
         self.project.save(update_fields=["project_status"])
 
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.general_client.post(self._url("retake_project"), data={})
+            response = self.general_client.post(self._url("retake-project"), data={})
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.project.refresh_from_db()

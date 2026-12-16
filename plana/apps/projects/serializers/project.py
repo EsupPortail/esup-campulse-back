@@ -292,7 +292,7 @@ class ProjectSubmitSerializer(BaseProjectWorkflowSerializer):
     def validate(self, data):
         super_data = super().validate(data)
         project = self.instance
-        new_status = self.context.get("new_status")
+        new_status = Project.ProjectStatus.PROJECT_PROCESSING
         if project.project_status not in Project.ProjectStatus.get_unfinished_project_statuses():
             raise serializers.ValidationError({"current_status": _("Cannot submit this project with its current status.")})
 
@@ -309,7 +309,7 @@ class ProjectSubmitSerializer(BaseProjectWorkflowSerializer):
             raise serializers.ValidationError({"missing_documents": _(f"Missing documents : {missing_documents_names}.")})
 
         super_data["processing_date"] = timezone.now()
-        super_data["project_status"] = Project.ProjectStatus.PROJECT_PROCESSING
+        super_data["project_status"] = new_status
         return super_data
 
     def update(self, instance, validated_data):

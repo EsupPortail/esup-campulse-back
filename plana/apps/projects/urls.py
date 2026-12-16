@@ -1,13 +1,14 @@
 """List of URLs directly linked to operations that can be done on projects."""
 
 from django.urls import path
+from rest_framework.routers import DefaultRouter
 
 from .views.category import CategoryList
 from .views.project import (
     ProjectCommissionPostponeView,
     ProjectListCreate,
     ProjectRetrieveUpdateDestroy,
-    ProjectStatusUpdate, ProjectStatusWorkflowViewSet, ProjectManageList,
+    ProjectStatusUpdate, ProjectWorkflowViewSet, ProjectManageList,
 )
 from .views.project_category import (
     ProjectCategoryDestroy,
@@ -21,7 +22,12 @@ from .views.project_commission_fund import (
     ProjectCommissionFundUpdateDestroy, ProjectCommissionFundWorkflowViewSet,
 )
 from .views.project_export import ProjectDataExport, ProjectReviewDataExport
-from .views.project_review import ProjectReviewRetrieveUpdate
+from .views.project_review import ProjectReviewRetrieveUpdate, ProjectReviewWorkflowViewSet
+
+
+project_router = DefaultRouter(trailing_slash=False)
+project_router.register("", ProjectWorkflowViewSet, basename="project_workflow")
+project_router.register("review", ProjectReviewWorkflowViewSet, basename=f"project_review_workflow")
 
 urlpatterns = [
     path("", ProjectListCreate.as_view(), name="project_list_create"),
@@ -87,24 +93,9 @@ urlpatterns = [
     ),
 ]
 
-# Workflow actions
-workflow_actions = [
-    ("submit", "submit"),
-    ("transfer", "transfer"),
-    ("return", "return_project"),
-    ("retake", "retake_project"),
-]
+urlpatterns += project_router.urls
 
-urlpatterns += [
-    path(
-        f"<int:pk>/{url_suffix}",
-        ProjectStatusWorkflowViewSet.as_view({"post": action_name}),
-        name=f"project_workflow_{action_name}",
-    )
-    for url_suffix, action_name in workflow_actions
-]
-
-
+# ProjectCommissionFund specific workflow routes
 pcf_actions = [
     ("validate", "validate"),
     ("reject", "reject"),

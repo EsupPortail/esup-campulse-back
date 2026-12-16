@@ -159,8 +159,8 @@ class ProjectManageList(generics.ListAPIView):
 #            user_institutions_ids = Institution.objects.all().values_list("id")
 
 
-class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
-    """/projects/{id} routes dediacted to workflow actions for projects"""
+class ProjectWorkflowViewSet(viewsets.GenericViewSet):
+    """/projects/{id} routes dedicated to workflow actions for projects"""
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
     http_method_names = ["post"]
     queryset = Project.objects.all()
@@ -208,7 +208,7 @@ class ProjectStatusWorkflowViewSet(viewsets.GenericViewSet):
         """
         return self._handle_status_action(request)
 
-    @action(detail=True, methods=["post"], url_path="submit")
+    @action(detail=True, methods=["post"], url_path="transfer")
     def transfer(self, request, *args, **kwargs):
         """
         Dedicated action to transfer a project to someone else in an association as its bearer or president
