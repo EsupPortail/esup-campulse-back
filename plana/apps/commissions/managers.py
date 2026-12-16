@@ -3,6 +3,9 @@ import datetime
 
 from django.db import models
 from django.contrib.postgres.aggregates import ArrayAgg
+from django.db.models import Count, Q
+
+from plana.apps.contents.models import Setting
 
 
 class CommissionQuerySet(models.QuerySet):
@@ -35,4 +38,47 @@ class CommissionQuerySet(models.QuerySet):
             # Only one commission per project for now, should not appear as a choice to postpone into (already linked)
             .exclude(commissionfund__projectcommissionfund__project_id=project_id)
             .distinct()
+        )
+
+    # TODO : unittests
+    def annotate_projects_counts(self):
+        """
+        Annotate some projects counts for each commission :
+        - submitted_projects_count for all non-draft submitted projects (all statuses included even review ones)
+        - processing_projects_count for all submitted projects waiting for manager approval
+        - standby_projects_count for all submitted projects waiting for bearer updates
+        """
+        from plana.apps.projects.models import Project
+        today = datetime.date.today()
+        review_due_date = today - datetime.timedelta(days=Setting.get_setting("DAYS_BEFORE_REVIEW_OVERDUE"))
+
+        return (
+            self.annotate(
+                submitted_projects_count=Count(
+                    "commissionfund__projectcommissionfund__project",
+                    filter=~Q(
+                        commissionfund__projectcommissionfund__project__project_status=Project.ProjectStatus.PROJECT_DRAFT),
+                    distinct=True,
+                ),
+                processing_projects_count=Count(
+                    "commissionfund__projectcommissionfund__project",
+                    filter=Q(
+                        commissionfund__projectcommissionfund__project__project_status=Project.ProjectStatus.PROJECT_PROCESSING),
+                    distinct=True,
+                ),
+                standby_projects_count=Count(
+                    "commissionfund__projectcommissionfund__project",
+                    filter=Q(
+                        commissionfund__projectcommissionfund__project__project_status__in=Project.ProjectStatus.get_review_needed_project_statuses()),
+                    distinct=True,
+                ),
+                overdue_review_count=Count(
+                    "commissionfund__projectcommissionfund__project",
+                    filter=Q(
+                        commissionfund__projectcommissionfund__project__project_status__in=Project.ProjectStatus.get_review_needed_project_statuses(),
+                        commissionfund__projectcommissionfund__project__planned_end_date__lte=review_due_date,
+                    ),
+                    distinct=True,
+                )
+            )
         )

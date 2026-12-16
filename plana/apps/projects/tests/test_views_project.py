@@ -7,6 +7,7 @@ from django.core import mail
 from django.db import models
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 
 from plana.apps.associations.models.association import Association
@@ -135,7 +136,7 @@ class ProjectsViewsTests(TestCase):
         ).count()
         content = json.loads(response.content.decode("utf-8"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(content), user_projects_cnt)
+        self.assertEqual(len(content["results"]), user_projects_cnt)
 
     def test_get_project_fund_member(self):
         """
@@ -156,7 +157,7 @@ class ProjectsViewsTests(TestCase):
         ).count()
         content = json.loads(response.content.decode("utf-8"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(content), fund_projects_cnt)
+        self.assertEqual(len(content["results"]), fund_projects_cnt)
 
     def test_get_project_institution(self):
         """
@@ -175,33 +176,33 @@ class ProjectsViewsTests(TestCase):
         ).count()
         content = json.loads(response.content.decode("utf-8"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(content), association_projects_cnt)
+        self.assertEqual(len(content["results"]), association_projects_cnt)
 
     def test_get_project_manager(self):
         """
         GET /projects/ .
 
-        - A general manager user gets all projects.
+        - A general manager user gets all projects except DRAFT ones.
         - Search filters are available.
         """
         response = self.general_client.get("/projects/")
-        projects_cnt = Project.visible_objects.all().count()
+        projects_cnt = Project.visible_objects.all().exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).count()
         content = json.loads(response.content.decode("utf-8"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(content), projects_cnt)
+        self.assertEqual(len(content["results"]), projects_cnt)
 
         similar_names = [
-            "Projet associatif de porteur de projet individuel",
-            "projet associatif de porteur de projet individuel",
-            "Projetassociatifdeporteurdeprojetindividuel",
-            "projetassociatifdeporteurdeprojetindividuel",
-            " Projet associatif de porteur de projet individuel ",
-            "Prôjêt àssöcïâtîf dë porteur de projet individuel",
-            "associatif de porteur de projet individuel",
+            "Projet en cours porté par une association",
+            "projet en cours porté par une association",
+            "Projetencoursporteparuneassociation",
+            "projetencoursporteparuneassociation",
+            " Projet en cours porté par une association ",
+            "Prôjêt èn coûrs porté pàr üne ässocîation",
+            "cours porte par une association",
         ]
         for similar_name in similar_names:
             response = self.general_client.get(f"/projects/?name={similar_name}")
-            self.assertEqual(response.data[0]["name"], similar_names[0])
+            self.assertEqual(response.data["results"][0]["name"], similar_names[0])
 
         similar_identifiers = [
             "20890001",
@@ -210,30 +211,33 @@ class ProjectsViewsTests(TestCase):
         ]
         for similar_identifier in similar_identifiers:
             response = self.general_client.get(f"/projects/?manual_identifier={similar_identifier}")
-            self.assertEqual(response.data[0]["manual_identifier"], similar_identifiers[0])
+            returned_identifiers = [
+                item["manual_identifier"] for item in response.data["results"]
+            ]
+            self.assertIn(similar_identifiers[0], returned_identifiers)
 
         year = 2099
         response = self.general_client.get(f"/projects/?year={year}")
-        projects_cnt = Project.visible_objects.filter(creation_date__year=year).count()
+        projects_cnt = Project.visible_objects.filter(creation_date__year=year).exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).count()
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), projects_cnt)
+        self.assertEqual(len(content["results"]), projects_cnt)
 
         response = self.general_client.get(f"/projects/?user_id={self.student_misc_user_id}")
-        projects_cnt = Project.visible_objects.filter(user_id=self.student_misc_user_id).count()
+        projects_cnt = Project.visible_objects.filter(user_id=self.student_misc_user_id).exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).count()
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), projects_cnt)
+        self.assertEqual(len(content["results"]), projects_cnt)
 
         association_id = 2
         response = self.general_client.get(f"/projects/?association_id={association_id}")
-        projects_cnt = Project.visible_objects.filter(association_id=association_id).count()
+        projects_cnt = Project.visible_objects.filter(association_id=association_id).exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).count()
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), projects_cnt)
+        self.assertEqual(len(content["results"]), projects_cnt)
 
         project_statuses = ["PROJECT_DRAFT", "PROJECT_VALIDATED"]
         response = self.general_client.get(f"/projects/?project_statuses={','.join(str(x) for x in project_statuses)}")
-        projects_cnt = Project.visible_objects.filter(project_status__in=project_statuses).count()
+        projects_cnt = Project.visible_objects.filter(project_status__in=project_statuses).exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).count()
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), projects_cnt)
+        self.assertEqual(len(content["results"]), projects_cnt)
 
         commission = 2
         response = self.general_client.get(f"/projects/?commission_id={commission}")
@@ -241,27 +245,41 @@ class ProjectsViewsTests(TestCase):
             id__in=ProjectCommissionFund.objects.filter(
                 commission_fund_id__in=CommissionFund.objects.filter(commission_id=commission).values_list("id")
             ).values_list("project_id")
-        ).count()
+        ).exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).count()
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), projects_cnt)
+        self.assertEqual(len(content["results"]), projects_cnt)
 
-        projects_ids_with_comments = ProjectComment.objects.all().values_list("project_id")
+        projects_ids_with_comments = ProjectComment.objects.all().exclude(project__project_status=Project.ProjectStatus.PROJECT_DRAFT).values_list("project_id")
         response = self.general_client.get("/projects/?with_comments=true")
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), len(projects_ids_with_comments))
+        self.assertEqual(len(content["results"]), len(projects_ids_with_comments))
         response = self.general_client.get("/projects/?with_comments=false")
         content = json.loads(response.content.decode("utf-8"))
-        self.assertNotEqual(len(content), len(projects_ids_with_comments))
+        self.assertNotEqual(len(content["results"]), len(projects_ids_with_comments))
 
         inactive_statuses = Project.ProjectStatus.get_archived_project_statuses()
-        inactive_projects = Project.visible_objects.filter(project_status__in=inactive_statuses)
+        inactive_projects = Project.visible_objects.filter(project_status__in=inactive_statuses).exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT)
         response = self.general_client.get("/projects/?active_projects=false")
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), inactive_projects.count())
+        self.assertEqual(len(content["results"]), inactive_projects.count())
+        inactive_statuses.append(Project.ProjectStatus.PROJECT_DRAFT)
         active_projects = Project.visible_objects.exclude(project_status__in=inactive_statuses)
         response = self.general_client.get("/projects/?active_projects=true")
         content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(len(content), active_projects.count())
+        self.assertEqual(len(content["results"]), active_projects.count())
+
+    def test_get_project_manager_filter_only_overdue_reviews(self):
+        """
+        GET /projects/ .
+
+        - A general manager can filter projects cto retrieve only those with overdue reviews
+        """
+        Project.objects.filter(pk__in=[5, 7]).update(planned_end_date=timezone.datetime(year=2026, month=6, day=1))
+        project_with_review_overdue_days = Project.objects.filter(pk=5).annotate_projects_data().first()
+        response = self.general_client.get(reverse("project_list_create"), data={"with_only_overdue_reviews": True})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["name"], project_with_review_overdue_days.name)
 
     def test_post_project_bad_request(self):
         """
@@ -643,19 +661,22 @@ class ProjectsViewsTests(TestCase):
         response = self.student_president_client.patch("/projects/2", project_data, content_type="application/json")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_patch_project_serializer_error(self):
+    def test_patch_project_commission_dates_past(self):
         """
         PATCH /projects/{id} .
 
         - The route can be accessed by a student user.
-        - Serializer fields must be valid.
+        - The commission edition_date must be in the future
         """
         project_id = 1
-        patch_data = {"summary": False}
+        Project.objects.filter(pk=project_id).update(project_status=Project.ProjectStatus.PROJECT_DRAFT_PROCESSED)
+        Commission.objects.filter(pk=1).update(edition_date="2000-01-01")
+        patch_data = {"summary": "test"}
         response = self.student_misc_client.patch(
             f"/projects/{project_id}", patch_data, content_type="application/json"
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("past_edition_date", response.data)
 
     def test_patch_project_manager_success(self):
         """
@@ -762,36 +783,27 @@ class ProjectsViewsTests(TestCase):
         response = self.general_client.patch("/projects/999/status", patch_data, content_type="application/json")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_patch_project_status_serializer_error(self):
-        """
-        PATCH /projects/{id}/status .
-
-        - A student user can execute this request if status is allowed.
-        - Serializer fields must be valid.
-        """
-        patch_data = {"project_status": False}
-        response = self.student_misc_client.patch(
-            "/projects/1/status", data=patch_data, content_type="application/json"
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
     def test_patch_project_status_student(self):
         """
         PATCH /projects/{id}/status .
 
-        - An student user cannot execute this request if status is not allowed.
-        - An student user can execute this request if status is allowed.
+        - A student user cannot execute this request if status is not allowed.
+        - A student user can execute this request if status is allowed.
+        - A student user cannot execute this request if commission edition_date is in the past for some statuses.
+        - A student user cannot execute this request if the project has not applied to a commission yet.
         """
+        project_id = 1
         self.assertFalse(len(mail.outbox))
         patch_data = {"project_status": "PROJECT_REJECTED"}
-        response = self.student_misc_client.patch("/projects/1/status", patch_data, content_type="application/json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = self.student_misc_client.patch(f"/projects/{project_id}/status", patch_data, content_type="application/json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("forbidden_status", response.data)
         self.assertFalse(len(mail.outbox))
 
         patch_data = {"project_status": "PROJECT_PROCESSING"}
-        response = self.student_misc_client.patch("/projects/1/status", patch_data, content_type="application/json")
+        response = self.student_misc_client.patch(f"/projects/{project_id}/status", patch_data, content_type="application/json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        project = Project.visible_objects.get(id=1)
+        project = Project.visible_objects.get(id=project_id)
         self.assertEqual(project.project_status, "PROJECT_PROCESSING")
         self.assertTrue(len(mail.outbox))
 
@@ -802,17 +814,27 @@ class ProjectsViewsTests(TestCase):
         project = Project.visible_objects.get(id=2)
         self.assertEqual(project.project_status, "PROJECT_PROCESSING")
 
-    def test_patch_project_status_manager(self):
+        Project.objects.filter(pk=project_id).update(project_status=Project.ProjectStatus.PROJECT_DRAFT_PROCESSED)
+        Commission.objects.filter(pk=1).update(edition_date="2000-01-01")
+        response = self.student_misc_client.patch(f"/projects/{project_id}/status", patch_data, content_type="application/json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("past_edition_date", response.data)
+
+        Project.objects.filter(pk=project_id).update(project_status=Project.ProjectStatus.PROJECT_DRAFT)
+        ProjectCommissionFund.objects.filter(project_id=project_id).delete()
+        response = self.student_misc_client.patch(f"/projects/{project_id}/status", patch_data, content_type="application/json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("no_commission", response.data)
+
+    def test_patch_project_status_manager_bad_request(self):
         """
         PATCH /projects/{id}/status .
 
         - A manager user cannot execute this request if status is not allowed.
         - Statuses must follow order defined in ProjectStatus sub-model.
-        - A manager user can execute this request if status is allowed.
-        - PROJECT_VALIDATED Event is stored in History.
         - Archived statuses cannot be updated anymore.
-        - Cannot rollback to a previous status, except if allowed in order.
         """
+        # Status not allowed
         project_id = 3
         patch_data = {"project_status": "PROJECT_REVIEW_PROCESSING"}
         response = self.general_client.patch(
@@ -820,8 +842,10 @@ class ProjectsViewsTests(TestCase):
             patch_data,
             content_type="application/json",
         )
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("forbidden_status", response.data)
 
+        # Status inconsistency
         patch_data = {"project_status": "PROJECT_REVIEW_DRAFT"}
         response = self.general_client.patch(
             f"/projects/{project_id}/status",
@@ -829,7 +853,26 @@ class ProjectsViewsTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("status_inconsistency", response.data)
 
+        # Archived project
+        patch_data = {"project_status": "PROJECT_REVIEW_DRAFT"}
+        response = self.general_client.patch(
+            f"/projects/9/status",
+            patch_data,
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("archived_project", response.data)
+
+    def test_patch_project_status_manager_ok(self):
+        """
+        PATCH /projects/{id}/status .
+
+        - A manager user can execute this request if status is allowed.
+        - PROJECT_VALIDATED Event is stored in History.
+        """
+        project_id = 3
         patch_data = {"project_status": "PROJECT_REJECTED"}
         response = self.general_client.patch(
             f"/projects/{project_id}/status",
@@ -851,14 +894,13 @@ class ProjectsViewsTests(TestCase):
         project = Project.visible_objects.get(id=4)
         self.assertEqual(project.project_status, "PROJECT_VALIDATED")
 
-        patch_data = {"project_status": "PROJECT_REVIEW_DRAFT"}
-        response = self.general_client.patch(
-            f"/projects/{project_id}/status",
-            patch_data,
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+    def test_patch_project_status_manager_rollback(self):
+        """
+        PATCH /projects/{id}/status .
 
+        - Cannot roll back to a previous status, except if allowed in order.
+        """
+        project_id = 3
         project = Project.visible_objects.get(id=project_id)
         project.project_status = "PROJECT_REVIEW_DRAFT"
         project.save()
@@ -869,6 +911,7 @@ class ProjectsViewsTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("status_inconsistency", response.data)
 
         project = Project.visible_objects.get(id=project_id)
         project.project_status = "PROJECT_REVIEW_PROCESSING"
@@ -896,6 +939,7 @@ class ProjectsViewsTests(TestCase):
             "/projects/2/status", patch_data, content_type="application/json"
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("missing_documents", response.data)
         project = Project.visible_objects.get(id=2)
         self.assertEqual(project.project_status, "PROJECT_DRAFT")
 

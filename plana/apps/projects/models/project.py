@@ -1,9 +1,8 @@
 """Models describing projects."""
-from django.conf import settings
-from django.contrib.sites.shortcuts import get_current_site
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Sum, Count, Q
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from plana.apps.associations.models.association import Association
@@ -11,13 +10,12 @@ from plana.apps.commissions.models.commission import Commission
 from plana.apps.commissions.models.commission_fund import CommissionFund
 from plana.apps.commissions.models.fund import Fund
 from plana.apps.institutions.models.institution import Institution
+from plana.apps.projects import managers
 from plana.apps.projects.models.managers.visible_project_manager import (
     VisibleProjectManager,
 )
 from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
 from plana.apps.users.models.user import AssociationUser, User
-from plana.libs.mail_template.models import MailTemplate
-from plana.utils import send_mail
 
 
 class Project(models.Model):
@@ -32,6 +30,7 @@ class Project(models.Model):
         PROJECT_REJECTED = "PROJECT_REJECTED", _("Project Rejected")
         PROJECT_VALIDATED = "PROJECT_VALIDATED", _("Project Validated")
         PROJECT_REVIEW_DRAFT = "PROJECT_REVIEW_DRAFT", _("Project Review Draft")
+        PROJECT_REVIEW_DRAFT_PROCESSED = "PROJECT_REVIEW_DRAFT_PROCESSED", _("Project Review Draft Processed")
         PROJECT_REVIEW_PROCESSING = "PROJECT_REVIEW_PROCESSING", _("Project Review Processing")
         PROJECT_REVIEW_VALIDATED = "PROJECT_REVIEW_VALIDATED", _("Project Review Validated")
         PROJECT_CANCELED = "PROJECT_CANCELED", _("Project Canceled")
@@ -47,6 +46,7 @@ class Project(models.Model):
                 "PROJECT_VALIDATED": 3,
                 "PROJECT_CANCELED": 4,
                 "PROJECT_REVIEW_DRAFT": 4,
+                "PROJECT_REVIEW_DRAFT_PROCESSED": 4,
                 "PROJECT_REVIEW_PROCESSING": 5,
                 "PROJECT_REVIEW_VALIDATED": 6,
             }
@@ -70,6 +70,7 @@ class Project(models.Model):
                 "PROJECT_PROCESSING",
                 "PROJECT_VALIDATED",
                 "PROJECT_REVIEW_DRAFT",
+                "PROJECT_REVIEW_DRAFT_PROCESSED",
                 "PROJECT_REVIEW_PROCESSING",
             ]
 
@@ -94,13 +95,14 @@ class Project(models.Model):
             return [
                 "PROJECT_VALIDATED",
                 "PROJECT_REVIEW_DRAFT",
+                "PROJECT_REVIEW_DRAFT_PROCESSED",
                 "PROJECT_REVIEW_PROCESSING",
             ]
 
         @staticmethod
         def get_review_needed_project_statuses():
             """Projects with those statuses need to submit a review."""
-            return ["PROJECT_REVIEW_DRAFT"]
+            return ["PROJECT_REVIEW_DRAFT", "PROJECT_REVIEW_DRAFT_PROCESSED"]
 
         @staticmethod
         def get_email_review_processing_project_statuses():
@@ -130,6 +132,7 @@ class Project(models.Model):
                 "PROJECT_REJECTED",
                 "PROJECT_VALIDATED",
                 "PROJECT_REVIEW_DRAFT",
+                "PROJECT_REVIEW_DRAFT_PROCESSED",
                 "PROJECT_REVIEW_VALIDATED",
                 "PROJECT_CANCELED",
             ]
@@ -186,7 +189,7 @@ class Project(models.Model):
     improvements = models.TextField(_("Improvements"), default="")
     categories = models.ManyToManyField("Category", through="ProjectCategory")
 
-    objects = models.Manager()
+    objects = managers.ProjectQuerySet.as_manager()
     visible_objects = VisibleProjectManager()
 
     def get_project_default_manager_emails(self, fund_id=None):
@@ -212,7 +215,7 @@ class Project(models.Model):
                     fund_id__in=Fund.objects.filter(is_site=False).values_list("id")
                 ).values_list("id"),
             )
-            if self.association_id :
+            if self.association_id:
                 managers_emails = list(
                     Institution.objects.get(id=Association.objects.get(id=self.association_id).institution_id)
                     .default_institution_managers()
@@ -229,7 +232,7 @@ class Project(models.Model):
                         groupinstitutionfunduser__group__permissions__codename='change_user_misc')
                     .values_list('email', flat=True)
                 )
-        return managers_emails
+        return list(set(managers_emails))
 
     def get_project_owner_data(self) -> dict:
         if self.association:
@@ -243,8 +246,10 @@ class Project(models.Model):
             owner = self.user
             return {
                 "name": f"{owner.first_name} {owner.last_name}",
+                "first_name": owner.first_name,
+                "last_name": owner.last_name,
                 "address": f"{owner.address} {owner.city} - {owner.zipcode}, {owner.country}",
-                "email": self.user.email
+                "email": owner.email
             }
         return {}
 
@@ -253,6 +258,32 @@ class Project(models.Model):
         return Commission.objects.filter(
             commissionfund__projectcommissionfund__project=self
         ).distinct()
+
+    # TODO : fix when groups data update arrives, very imperfect helper for now
+    # TODO : Maybe add custom actions from workflow too
+    def available_actions(self, user: User):
+        """
+        Returns a list with action verbs available for this project, based on :
+        - given user and its perms / perimeter
+        - project status
+        """
+        # Student
+        if (
+            self.user_id == user.pk
+            or (self.association_user and self.association_user.user_id == user.pk)
+            or user.is_president_in_association(self.association_id)
+        ):
+            if self.project_status in Project.ProjectStatus.get_unfinished_project_statuses():
+                return ["change", "delete"]
+
+        # Manager
+        if user.is_staff and self.project_status in [Project.ProjectStatus.PROJECT_PROCESSING, Project.ProjectStatus.PROJECT_REVIEW_PROCESSING]:
+            if self.association and user.is_staff_for_association(self.association_id):
+                return ["change"]
+            if self.user and user.has_perm("users.view_user_misc") and "STUDENT_MISC" in self.user.get_user_groups().values_list("name", flat=True):
+                return ["change"]
+
+        return []
 
     def can_transition_to_status(self, new_status: str) -> bool:
         """
@@ -276,6 +307,28 @@ class Project(models.Model):
 
         return False
 
+    def can_still_be_edited_by_bearer(self):
+        """
+        Checks if project can still be edited for a bearer user, based on its commission edition_date
+        (must be in the future)
+        """
+        commission = Commission.objects.filter(commissionfund__projectcommissionfund__project=self).first()
+        if commission:
+            if self.project_status == Project.ProjectStatus.PROJECT_DRAFT_PROCESSED and commission.edition_date < timezone.localdate():
+                return False
+        return True
+
+    def can_still_be_submitted_by_bearer(self):
+        """
+        Checks if project can still be submitted for a bearer user, based on its commission submission_date
+        (must be in the future)
+        """
+        commission = Commission.objects.filter(commissionfund__projectcommissionfund__project=self).first()
+        if commission:
+            if self.project_status == Project.ProjectStatus.PROJECT_DRAFT and commission.submission_date < timezone.localdate():
+                return False
+        return True
+
     def process_project_pcf_amount_earned_status_update(self) -> None:
         """
         Checks if every pcf amount_earned has been defined, and update project status accordingly if so
@@ -296,6 +349,7 @@ class Project(models.Model):
         Checks if every pcf is_validated_by_admin has been defined, and update project status accordingly if so
         A project is considered ready for commission (validated) or not (rejected) when all pcf is_validated_by_admin have been set up
         """
+        from plana.apps.projects.notifications import send_project_status_update_notification
         stats = self.projectcommissionfund_set.aggregate(
             unchecked_admin_count=Count("id", filter=Q(is_validated_by_admin__isnull=True)),
             validated_admin_count=Count("id", filter=Q(is_validated_by_admin=True)),
@@ -305,34 +359,30 @@ class Project(models.Model):
         if stats["unchecked_admin_count"] > 0:
             return
 
-        current_site = get_current_site(request)
-        context = {
-            "site_domain": current_site.domain,
-            "site_name": current_site.name,
-            "project_name": self.name,
-            "fund_name": list(self.projectcommissionfund_set.filter(is_validated_by_admin=True).values_list("commission_fund__fund__name", flat=True)),
-        }
-        owner_data = self.get_project_owner_data()
-
-        if stats["validated_admin_count"] > 0:
-            new_status = self.ProjectStatus.PROJECT_VALIDATED
-            mail_code = "USER_OR_ASSOCIATION_PROJECT_CONFIRMATION"
-        else:
-            new_status = self.ProjectStatus.PROJECT_REJECTED
-            mail_code = "USER_OR_ASSOCIATION_PROJECT_REJECTION"
-            context["manager_email_address"] = ",".join(self.get_project_default_manager_emails())
-
+        new_status = self.ProjectStatus.PROJECT_VALIDATED if stats["validated_admin_count"] > 0 else self.ProjectStatus.PROJECT_REJECTED
         if self.project_status != new_status and self.can_transition_to_status(new_status):
             self.project_status = new_status
             self.save(update_fields=["project_status"])
+            send_project_status_update_notification(request, self)
 
-            template = MailTemplate.objects.get(code=mail_code)
-            send_mail(
-                from_=settings.DEFAULT_FROM_EMAIL,
-                to_=owner_data.get("email"),
-                subject=template.subject.replace("{{ site_name }}", context["site_name"]),
-                message=template.parse_vars(request.user, request, context),
-            )
+    @property
+    def commission(self):
+        pcf = self.projectcommissionfund_set.all()
+        return pcf[0].commission_fund.commission if pcf else None
+
+    # TODO : unittests
+    def apply_manual_identifier(self):
+        """Generate and apply a manual identifier to the project if it doesn't already have one."""
+        from plana.apps.contents.models.setting import Setting
+        if not self.manual_identifier:
+            now = timezone.now()
+            year = now.year if now.month >= Setting.get_setting("NEW_YEAR_MONTH_INDEX") else now.year - 1
+            last_identifier = 0
+            projects_year = Project.visible_objects.filter(manual_identifier__isnull=False, manual_identifier__startswith=year)
+            if projects_year.exists():
+                last_identifier = int(projects_year.order_by("-manual_identifier").first().manual_identifier) % 10000
+            self.manual_identifier = f"{year}{last_identifier + 1:04}"
+            self.save()
 
     def __str__(self):
         return self.name

@@ -1,6 +1,7 @@
 """Test commands in management folder."""
 
 import datetime
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -147,6 +148,8 @@ class CommissionExpirationCommandTest(TestCase):
         "tests/contents_setting.json",
         "tests/institutions_institution.json",
         "institutions_institutioncomponent.json",
+        "mailtemplates",
+        "mailtemplatevars",
         "tests/projects_project.json",
         "tests/projects_projectcommissionfund.json",
         "tests/users_associationuser.json",
@@ -165,7 +168,7 @@ class CommissionExpirationCommandTest(TestCase):
         ).count()
         self.assertEqual(old_project_commission_funds_count, new_project_commission_funds_count)
 
-    def test_expire_commission(self):
+    def test_expire_commission_project_draft(self):
         """Remove ProjectCommissionFund if Commission is expired."""
         expired_commission_id = 2
         expired_commission = Commission.objects.get(id=expired_commission_id)
@@ -186,6 +189,26 @@ class CommissionExpirationCommandTest(TestCase):
 
         expired_commission = Commission.objects.get(id=expired_commission_id)
         self.assertFalse(expired_commission.is_open_to_projects)
+
+    def test_expire_commission_project_draft_processed(self):
+        """Reject Project if Commission edition_date is expired."""
+        expired_commission_id = 1
+        Commission.objects.filter(id=expired_commission_id).update(edition_date="1993-12-25")
+
+        project = ProjectCommissionFund.objects.filter(commission_fund__commission_id=expired_commission_id).first().project
+        project.project_status = Project.ProjectStatus.PROJECT_DRAFT_PROCESSED
+        project.save()
+
+        call_command("cron_commission_expiration")
+
+        updated_pcf = ProjectCommissionFund.objects.filter(commission_fund__commission_id=expired_commission_id, project_id=project.pk)
+        for pcf in updated_pcf:
+            self.assertFalse(pcf.is_validated_by_admin)
+
+        project.refresh_from_db()
+        self.assertEqual(project.project_status, Project.ProjectStatus.PROJECT_REJECTED)
+
+        self.assertEqual(len(mail.outbox), 1)
 
 
 class DocumentDaysBeforeExpirationCommandTest(TestCase):
@@ -552,3 +575,71 @@ class ReviewExpirationCommandTest(TestCase):
             project_needing_review.save()
         call_command("cron_review_expiration")
         self.assertTrue(len(mail.outbox))
+
+
+class ArchiveCommissionsCommandTest(TestCase):
+    """Test archive_commissions command."""
+
+    fixtures = [
+        "associations_activityfield.json",
+        "tests/associations_association.json",
+        "auth_group.json",
+        "auth_permission.json",
+        "tests/commissions_fund.json",
+        "tests/commissions_commission.json",
+        "tests/commissions_commissionfund.json",
+        "tests/institutions_institution.json",
+        "institutions_institutioncomponent.json",
+        "tests/projects_project.json",
+        "tests/projects_projectcommissionfund.json",
+        "tests/users_associationuser.json",
+        "tests/users_groupinstitutionfunduser.json",
+        "tests/users_user.json",
+    ]
+
+    def test_archive_commissions(self):
+        """is_archived should be True for past commissions with only finished projects or no projects at all."""
+        Commission.objects.filter(pk=5).update(is_archived=False)
+        # Test with a past commission with finished and ongoing statuses at the same time
+        Project.objects.filter(pk=7).update(project_status=Project.ProjectStatus.PROJECT_REVIEW_VALIDATED)
+        call_command("cron_archive_commissions")
+
+        self.assertTrue(Commission.objects.get(pk=5).is_archived)
+        self.assertEqual(Commission.objects.filter(is_archived=True).count(), 1)
+
+
+class CommissionReminderCommandTest(TestCase):
+    """Test archive_commissions command."""
+
+    fixtures = [
+        "associations_activityfield.json",
+        "tests/associations_association.json",
+        "auth_group.json",
+        "auth_permission.json",
+        "tests/commissions_fund.json",
+        "tests/commissions_commission.json",
+        "tests/commissions_commissionfund.json",
+        "tests/institutions_institution.json",
+        "institutions_institutioncomponent.json",
+        "mailtemplates",
+        "mailtemplatevars",
+        "tests/projects_project.json",
+        "tests/projects_projectcommissionfund.json",
+        "tests/users_associationuser.json",
+        "tests/users_groupinstitutionfunduser.json",
+        "tests/users_user.json",
+    ]
+
+    @patch("plana.apps.commissions.models.Commission.get_fund_members_emails")
+    def test_reminder_commissions(self, mock_emails):
+        """is_archived should be True for past commissions with only finished projects or no projects at all."""
+        fake_emails = ["test@test.fr", "test2@test.fr"]
+        mock_emails.return_value = fake_emails
+        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+        Commission.objects.filter(pk=1).update(commission_date=tomorrow)
+        call_command("cron_commission_reminder")
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent_email = mail.outbox[0]
+        self.assertCountEqual(fake_emails, sent_email.bcc)
+        self.assertTrue(sent_email.subject.startswith("Rappel : "))

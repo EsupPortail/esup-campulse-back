@@ -4,6 +4,8 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from plana.apps.commissions.models import CommissionFund
+from plana.apps.commissions.serializers.commission import CommissionMinimalDataSerializer
+from plana.apps.commissions.serializers.fund import FundMinimalDataSerializer
 
 
 class CommissionFundSerializer(serializers.ModelSerializer):
@@ -18,3 +20,13 @@ class CommissionFundSerializer(serializers.ModelSerializer):
         if commission_funds:
             raise serializers.ValidationError({"already_exists": _("This commission is already linked to this fund.")})
         return data
+
+
+class CommissionFundReadOnlySerializer(serializers.ModelSerializer):
+    """Main CommissionFund serializer with full data details."""
+    commission = CommissionMinimalDataSerializer(read_only=True)
+    fund = FundMinimalDataSerializer(read_only=True)
+
+    class Meta:
+        model = CommissionFund
+        fields = "__all__"
