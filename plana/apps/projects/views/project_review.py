@@ -46,7 +46,7 @@ class ProjectReviewWorkflowViewSet(viewsets.GenericViewSet):
         )
 
     def get_permissions(self):
-        if self.action in ["return_project", "retake_project"]:
+        if self.action in ["return_project_review", "retake_project_review"]:
             return [IsAuthenticated(), ManageWorkflowProjectPermission()]
         elif self.action in "submit":
             return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]

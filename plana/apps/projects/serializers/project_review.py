@@ -159,6 +159,10 @@ class ProjectReviewReturnSerializer(serializers.ModelSerializer):
 class ProjectReviewRetakeSerializer(serializers.ModelSerializer):
     """Serializer for project review retake workflow step transition"""
 
+    class Meta:
+        model = Project
+        fields = []
+
     def validate(self, data):
         super_data = super().validate(data)
         project = self.instance
