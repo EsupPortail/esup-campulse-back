@@ -5,7 +5,6 @@ from rest_framework.routers import DefaultRouter
 
 from .views.category import CategoryList
 from .views.project import (
-    ProjectCommissionPostponeView,
     ProjectListCreate,
     ProjectRetrieveUpdateDestroy,
     ProjectStatusUpdate, ProjectWorkflowViewSet, ProjectManageList,
@@ -85,11 +84,6 @@ urlpatterns = [
         "<int:project_id>/commission_funds/<int:commission_fund_id>",
         ProjectCommissionFundUpdateDestroy.as_view(),
         name="project_commission_fund_update_destroy",
-    ),
-    path(
-        "<int:project_id>/postpone",
-        ProjectCommissionPostponeView.as_view(),
-        name="project_commission_postpone_view",
     ),
 ]
 

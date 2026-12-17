@@ -10,7 +10,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from plana.apps.associations.serializers.association import AssociationMandatoryDataSerializer
-from plana.apps.commissions.models import Commission
+from plana.apps.commissions.models import Commission, CommissionFund
 from plana.apps.commissions.serializers.commission import CommissionMinimalDataSerializer
 from plana.apps.documents.models.document import Document
 from plana.apps.documents.models.document_upload import DocumentUpload
@@ -18,7 +18,8 @@ from plana.apps.projects.models import ProjectCommissionFund, ProjectComment
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.serializers.category import CategorySerializer
 from plana.apps.projects.serializers.project_commission_fund import ProjectCommissionFundMinimalDataSerializer
-from plana.apps.projects.notifications import send_project_status_update_notification
+from plana.apps.projects.notifications import send_project_status_update_notification, \
+    send_pcf_notification_mail_with_attachments
 from plana.apps.projects.utils import get_missing_documents_names
 from plana.apps.users.serializers.association_user import AssociationUserSerializer
 from plana.apps.users.serializers.user import UserNameSerializer
@@ -468,12 +469,46 @@ class ProjectStatusSerializer(serializers.ModelSerializer):
 class ProjectPostponeSerializer(serializers.Serializer):
     """Serializer for project commission postpone"""
     new_commission_id = serializers.PrimaryKeyRelatedField(queryset=Commission.objects.all(), allow_null=False, required=True)
+    comment = serializers.CharField(allow_blank=False, trim_whitespace=True, required=True)
 
     def validate(self, data):
-        project_id = self.context["view"].kwargs.get("project_id")
-        eligible_commissions_ids = Commission.objects.allowing_project_postpone(project_id=project_id).values_list("id", flat=True)
+        project = self.instance
+        eligible_commissions_ids = Commission.objects.allowing_project_postpone(project_id=project.pk).values_list("id", flat=True)
         if data["new_commission_id"].pk not in eligible_commissions_ids:
             raise serializers.ValidationError({
                 "commission_not_eligible": _("The selected commission is not eligible for this project postpone.")}
             )
         return data
+
+    def update(self, instance, validated_data):
+        new_commission = validated_data["new_commission_id"]
+        request = self.context["request"]
+
+        # Updating ProjectCommissionFund links
+        with transaction.atomic():
+            # Create mandatory comment
+            ProjectComment.objects.create(
+                text=validated_data["comment"],
+                is_visible=True,
+                user=request.user,
+                project=instance
+            )
+
+            # Mapping funds with CommissionFund ids of the new commission
+            new_commission_funds_map = {
+                cf.fund_id: cf.id
+                for cf in CommissionFund.objects.filter(commission=new_commission)
+            }
+
+            # For each existing PCF object, update CommissionFund id based on previous mapped funds and project funds
+            project_commission_funds = ProjectCommissionFund.objects.filter(project=instance)
+            for pcf in project_commission_funds:
+                fund = pcf.commission_fund.fund
+                new_cf_id = new_commission_funds_map.get(fund.id)
+                if new_cf_id != pcf.commission_fund_id:
+                    pcf.commission_fund_id = new_cf_id
+                    pcf.save()
+                    pcf.refresh_from_db()
+                    send_pcf_notification_mail_with_attachments(request=request, pcf=pcf, notification_type="POSTPONE")
+
+        return instance

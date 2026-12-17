@@ -1,6 +1,6 @@
 """Views directly linked to projects."""
 
-from django.db import models, transaction
+from django.db import models
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
@@ -8,7 +8,6 @@ from rest_framework import filters, generics, response, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 
-from plana.apps.commissions.models import CommissionFund
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
 from plana.apps.projects.serializers.project import (
@@ -19,9 +18,8 @@ from plana.apps.projects.serializers.project import (
 from plana.pagination import BasePageNumberPagination
 from ..filters import ProjectFilter
 
-from ..permissions import ProjectUpdatePermission, CanAccessOrEditProjectPermission, \
+from ..permissions import CanAccessOrEditProjectPermission, \
     SubmitProjectPermission, ManageWorkflowProjectPermission, PresidentProjectPermission
-from ..notifications import send_pcf_notification_mail_with_attachments
 
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
@@ -175,9 +173,9 @@ class ProjectWorkflowViewSet(viewsets.GenericViewSet):
         )
 
     def get_permissions(self):
-        if self.action in ["return_project", "retake_project"]:
+        if self.action in ["return_project", "retake_project", "postpone"]:
             return [IsAuthenticated(), ManageWorkflowProjectPermission()]
-        elif self.action in "submit":
+        elif self.action == "submit":
             return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]
         elif self.action == "transfer":
             return [IsAuthenticated(), DjangoModelPermissions(), PresidentProjectPermission()]
@@ -192,6 +190,8 @@ class ProjectWorkflowViewSet(viewsets.GenericViewSet):
             return ProjectTransferSerializer
         if self.action == "return_project":
             return ProjectReturnSerializer
+        if self.action == "postpone":
+            return ProjectPostponeSerializer
 
     def _handle_status_action(self, request):
         project = self.get_object()
@@ -229,6 +229,14 @@ class ProjectWorkflowViewSet(viewsets.GenericViewSet):
         """
         Dedicated action to retake a project as manager, so it can get its data updated by himself
         No notification email nor comment is sent
+        """
+        return self._handle_status_action(request)
+
+    @action(detail=True, methods=["post"], url_path="postpone")
+    def postpone(self, request, *args, **kwargs):
+        """
+        Dedicated action to postpone a Project to another Commission while keeping its funds data
+        A comment is mandatory and a notification email is sent
         """
         return self._handle_status_action(request)
 
@@ -323,46 +331,3 @@ class ProjectStatusUpdate(generics.UpdateAPIView):
 
     def get_queryset(self):
         return Project.visible_objects.all()
-
-
-class ProjectCommissionPostponeView(generics.GenericAPIView):
-    """Custom view to postpone a Project to another Commission while keeping its funds data"""
-    queryset = Project.objects.all()
-    serializer_class = ProjectPostponeSerializer
-    permission_classes = [IsAuthenticated, DjangoModelPermissions, ProjectUpdatePermission]
-    http_method_names = ["patch"]
-    lookup_url_kwarg = "project_id"
-
-    def get_queryset(self):
-        return Project.visible_objects.all()
-
-    def patch(self, request, *args, **kwargs):
-        project = self.get_object()
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        new_commission = serializer.validated_data["new_commission_id"]
-
-        # Updating ProjectCommissionFund links
-        with transaction.atomic():
-            # Mapping funds with CommissionFund ids of the new commission
-            new_commission_funds_map = {
-                cf.fund_id: cf.id
-                for cf in CommissionFund.objects.filter(commission=new_commission)
-            }
-
-            # For each existing PCF object, update CommissionFund id based on previous mapped funds and project funds
-            project_commission_funds = ProjectCommissionFund.objects.filter(project=project)
-            for pcf in project_commission_funds:
-                fund = pcf.commission_fund.fund
-                new_cf_id = new_commission_funds_map.get(fund.id)
-                if new_cf_id != pcf.commission_fund_id:
-                    pcf.commission_fund_id = new_cf_id
-                    pcf.save()
-                    pcf.refresh_from_db()
-                    send_pcf_notification_mail_with_attachments(request=request, pcf=pcf, notification_type="POSTPONE")
-
-        return response.Response(
-            {"success": _("Project successfully postponed to the new commission.")},
-            status=status.HTTP_200_OK
-        )
