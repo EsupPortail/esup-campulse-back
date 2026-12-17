@@ -62,7 +62,12 @@ class BaseProjectCommissionFundValidationSerializer(serializers.Serializer):
             # Send comment notification to project owner if needed
             if validated_data.get("comment") and validated_data.get("is_visible"):
                 current_site = get_current_site(request)
-                context = {"site_domain": current_site.domain, "site_name": current_site.name}
+                context = {
+                    "site_domain": current_site.domain,
+                    "site_name": current_site.name,
+                    "comment": validated_data["comment"],
+                    "project_name": instance.project.name,
+                }
                 template = MailTemplate.objects.get(code="USER_OR_ASSOCIATION_PROJECT_COMMENT")
                 transaction.on_commit(
                     lambda: send_mail(

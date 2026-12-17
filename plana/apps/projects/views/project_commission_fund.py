@@ -238,7 +238,7 @@ class ProjectCommissionFundWorkflowViewSet(viewsets.GenericViewSet):
     /projects/{project_id}/commission_funds/{commission_fund_id} routes
     for dedicated workflow actions for projectcommissionfunds.
     """
-    permission_classes = [IsAuthenticated, DjangoModelPermissions, ManageWorkflowProjectPermission]
+    permission_classes = [IsAuthenticated, ManageWorkflowProjectPermission]
     http_method_names = ["post"]
     queryset = ProjectCommissionFund.objects.all()
 

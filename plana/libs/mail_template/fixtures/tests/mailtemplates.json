@@ -638,10 +638,12 @@
       "label": "User Or Association Project Comment",
       "description": "Notification du dépôt d'un nouveau commentaire sur un projet envoyée à une association ou un porteur individuel",
       "subject": "{{ site_name }} – Nouveau commentaire sur votre demande de subventionnements",
-      "body": "Bonjour,<br/><br/>Un nouveau commentaire a été posté sur l'une de vos demandes de subventionnements.<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
+      "body": "Bonjour,<br/><br/>Un nouveau commentaire a été posté sur votre projet {{ project_name }} :<br/><br/>{{ comment }}<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
       "active": true,
       "available_vars": [
-        2
+        2,
+        15,
+        24
       ]
     }
   },
