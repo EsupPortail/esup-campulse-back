@@ -20,7 +20,7 @@ class Command(BaseCommand):
             tomorrow = timezone.localdate() + datetime.timedelta(days=1)
 
             template = MailTemplate.objects.get(code="USER_OR_ASSOCIATION_PROJECT_CONFIRMATION")
-            mail_subject = f"Rappel : {template.subject}"
+            mail_subject = _("Reminder") + f" : {template.subject}"
             current_site = get_current_site(None)
             context = {"site_domain": current_site.domain, "site_name": current_site.name}
 

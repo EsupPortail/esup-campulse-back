@@ -8,6 +8,7 @@ from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from plana.apps.associations.models.association import Association
 from plana.apps.commissions.models import Commission, CommissionFund
@@ -209,6 +210,8 @@ class CommissionExpirationCommandTest(TestCase):
         self.assertEqual(project.project_status, Project.ProjectStatus.PROJECT_REJECTED)
 
         self.assertEqual(len(mail.outbox), 1)
+        sent_email = mail.outbox[0]
+        self.assertTrue(sent_email.subject.startswith(_("Automatic action") + " : "))
 
 
 class DocumentDaysBeforeExpirationCommandTest(TestCase):
@@ -642,4 +645,4 @@ class CommissionReminderCommandTest(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         sent_email = mail.outbox[0]
         self.assertCountEqual(fake_emails, sent_email.bcc)
-        self.assertTrue(sent_email.subject.startswith("Rappel : "))
+        self.assertTrue(sent_email.subject.startswith(_("Reminder") + " : "))

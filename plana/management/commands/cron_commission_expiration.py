@@ -33,6 +33,7 @@ def expire_draft_processed_projects():
     template = MailTemplate.objects.get(code="USER_OR_ASSOCIATION_PROJECT_REJECTION")
     current_site = get_current_site(None)
     context = {"site_domain": current_site.domain, "site_name": current_site.name}
+    mail_subject = _("Automatic action") + f" : {template.subject}"
 
     # Needed because of lazy queryset for the for loop
     projects_ids = list(
@@ -60,7 +61,7 @@ def expire_draft_processed_projects():
         send_mail(
             from_=settings.DEFAULT_FROM_EMAIL,
             to_=project.get_project_owner_data().get("email"),
-            subject=template.subject.replace("{{ site_name }}", context["site_name"]),
+            subject=mail_subject.replace("{{ site_name }}", context["site_name"]),
             message=template.parse_vars(None, None, context),
         )
 

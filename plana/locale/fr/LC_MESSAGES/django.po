@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 15:20+0100\n"
+"POT-Creation-Date: 2026-12-17 14:24+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -335,7 +335,7 @@ msgid "Not allowed to edit this association."
 msgstr "Aucun droit d'éditer cette association."
 
 #: plana/apps/associations/views/association.py:216
-#: plana/apps/projects/serializers/project.py:197
+#: plana/apps/projects/serializers/project.py:209
 msgid "Choosing this status is not allowed."
 msgstr "Choisir ce statut n'est pas autorisé."
 
@@ -733,7 +733,7 @@ msgid "User"
 msgstr "Utilisateur"
 
 #: plana/apps/documents/models/document_upload.py:58
-#: plana/apps/projects/models/project.py:365
+#: plana/apps/projects/models/project.py:391
 #: plana/apps/projects/models/project_category.py:12
 #: plana/apps/projects/models/project_comment.py:18
 #: plana/apps/projects/models/project_commission_fund.py:37
@@ -822,7 +822,7 @@ msgstr "Non autorisé à ajouter un document pour ce projet."
 
 #: plana/apps/documents/views/document_upload.py:118
 #: plana/apps/documents/views/document_upload.py:373
-#: plana/apps/projects/serializers/project.py:189
+#: plana/apps/projects/serializers/project.py:201
 #: plana/apps/projects/serializers/project_commission_fund.py:69
 #: plana/apps/projects/views/project.py:383
 msgid "Edition date for this commission is gone."
@@ -1143,7 +1143,7 @@ msgstr "Difficultés"
 msgid "Improvements"
 msgstr "Améliorations"
 
-#: plana/apps/projects/models/project.py:366
+#: plana/apps/projects/models/project.py:392
 msgid "Projects"
 msgstr "Projets"
 
@@ -1206,39 +1206,39 @@ msgstr "Dernier fichier de notification"
 msgid "Projects commissions funds"
 msgstr "Fonds de Commissions liés à des projets"
 
-#: plana/apps/projects/notifications.py:189
+#: plana/apps/projects/notifications.py:195
 #: plana/management/commands/cron_commission_reminder.py:39
 #, python-brace-format
 msgid "From {commission_scheduled_time}"
 msgstr "À partir de {commission_scheduled_time}"
 
-#: plana/apps/projects/serializers/project.py:182
+#: plana/apps/projects/serializers/project.py:194
 msgid "A project must be linked to a commission to update its status."
 msgstr ""
 "Un projet doit être relié à une commission pour pouvoir mettre à jour son "
 "statut."
 
-#: plana/apps/projects/serializers/project.py:192
+#: plana/apps/projects/serializers/project.py:204
 #: plana/apps/projects/views/project_commission_fund.py:137
 msgid "Submission date for this commission is gone."
 msgstr "La date de soumission de projet pour cette commission est passée."
 
-#: plana/apps/projects/serializers/project.py:201
+#: plana/apps/projects/serializers/project.py:213
 msgid "Cannot change this project status anymore."
 msgstr "Il n'est plus possible de changer le statut de ce projet."
 
-#: plana/apps/projects/serializers/project.py:205
+#: plana/apps/projects/serializers/project.py:217
 msgid "Transition this project status to the one selected is not allowed."
 msgstr ""
 "Passer du statut de projet actuel à celui sélectionné n'est pas autorisé."
 
-#: plana/apps/projects/serializers/project.py:210
+#: plana/apps/projects/serializers/project.py:222
 #, fuzzy, python-brace-format
 #| msgid "Missing documents : {missing_documents_names}."
 msgid "Missing documents : {missing_documents_names}."
 msgstr "Documents manquants : {missing_documents_names_string}"
 
-#: plana/apps/projects/serializers/project.py:264
+#: plana/apps/projects/serializers/project.py:276
 msgid "The selected commission is not eligible for this project postpone."
 msgstr "La commission sélectionnée n'est pas éligible au report de ce projet."
 
@@ -1828,13 +1828,27 @@ msgstr ""
 msgid "Checks statuses of associations charters."
 msgstr "Vérifie les statuts des chartes d'associations."
 
-#: plana/management/commands/cron_commission_expiration.py:14
+#: plana/management/commands/cron_commission_expiration.py:36
+msgid "Automatic action"
+msgstr "Action automatique"
+
+#: plana/management/commands/cron_commission_expiration.py:71
 msgid ""
-"Deletes all ProjectCommissionFunds between Projects with PROJECT_DRAFT "
-"status and Commissions with expired submission_date."
+"\n"
+"        Actions done on projects linked to commissions :\n"
+"        - 1 - Deletes all ProjectCommissionFunds between Projects with "
+"PROJECT_DRAFT status and Commissions with expired submission_date.\n"
+"        - 2 - Rejects all Projects with PROJECT_DRAFT_PROCESSED status and "
+"Commissions with expired edition_date.\n"
+"        "
 msgstr ""
-"Supprime toutes les ProjectCommissionFunds entre les Projets avec un statut "
-"PROJECT_DRAFT et les Fonds de Commission avec une submission_date expirée."
+"\n"
+"        Actions effectuées sur les projets liés aux commissions :\n"
+"        - 1 - Supprime tous les liens ProjectCommissionFund entre les projets au statut "
+"PROJECT_DRAFT (brouillon) et les commissions dont la date de soumission (submission_date) est expirée.\n"
+"        - 2 - Rejette tous les projets au statut PROJECT_DRAFT_PROCESSED (brouillon traité) "
+"liés à des commissions dont la date de modification (edition_date) est expirée.\n"
+"        "
 
 #: plana/management/commands/cron_commission_reminder.py:16
 msgid ""
@@ -1843,6 +1857,10 @@ msgid ""
 msgstr ""
 "Rappel des informations de la commission du lendemain pour les étudiants et "
 "membres de commission."
+
+#: plana/management/commands/cron_commission_reminder.py:23
+msgid "Reminder"
+msgstr "Rappel"
 
 #: plana/management/commands/cron_daily.py:9
 msgid "Global CRON daily launched."
@@ -2210,6 +2228,14 @@ msgid "Password is still too weak, please add some characters."
 msgstr ""
 "Le mot de passe est toujours trop faible, veuillez s'il vous plaît ajouter "
 "des caractères."
+
+#~ msgid ""
+#~ "Deletes all ProjectCommissionFunds between Projects with PROJECT_DRAFT "
+#~ "status and Commissions with expired submission_date."
+#~ msgstr ""
+#~ "Supprime toutes les ProjectCommissionFunds entre les Projets avec un "
+#~ "statut PROJECT_DRAFT et les Fonds de Commission avec une submission_date "
+#~ "expirée."
 
 #~ msgid "Association not visible."
 #~ msgstr "Association non visible"
