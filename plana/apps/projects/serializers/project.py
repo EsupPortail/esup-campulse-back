@@ -357,7 +357,7 @@ class ProjectReturnSerializer(BaseProjectWorkflowSerializer):
 
             # Send notification email (only when all actions done)
             transaction.on_commit(
-                lambda: send_project_status_update_notification(request=request, project_obj=project)
+                lambda: send_project_status_update_notification(request=request, project_obj=project, comment=validated_data["comment"])
             )
         return project
 

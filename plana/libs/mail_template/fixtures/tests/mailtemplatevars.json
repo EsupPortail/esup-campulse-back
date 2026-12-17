@@ -209,5 +209,14 @@
       "description": "Informations complémentaires d'une commission.",
       "fake_vars": []
     }
+  },
+  {
+    "model": "mail_template.MailTemplateVar",
+    "pk": 24,
+    "fields": {
+      "code": "{{ comment }}",
+      "description": "Commentaire lié à l'action effectuée, ou dans certains cas dernier commentaire visible du projet.",
+      "fake_vars": []
+    }
   }
 ]

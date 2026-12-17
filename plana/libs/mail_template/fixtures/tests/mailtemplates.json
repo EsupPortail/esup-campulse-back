@@ -653,13 +653,14 @@
       "label": "User Or Association Project Needs Changes",
       "description": "Notification d'une demande de subventionnements refusée mais modifiable envoyée à une association ou un porteur individuel",
       "subject": "{{ site_name }} – Veuillez modifier votre demande de subventionnements avant de la retourner",
-      "body": "Bonjour,<br/><br/>L'une de vos demandes de subventionnements a été rejetée, merci de la modifier avant de la retourner à nouveau.<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
+      "body": "Bonjour,<br/><br/>Votre projet {{ project_name }} a été rejeté, pour le(s) motif(s) suivant(s) :<br/><br/>{{ comment }}<br/><br/>Merci de le modifier avant de le retourner à nouveau.<br/><br/>Cordialement,<br/>L’équipe {{ site_name }}",
       "active": true,
       "available_vars": [
         2,
         15,
         19,
-        22
+        22,
+        24
       ]
     }
   },
