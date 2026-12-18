@@ -49,6 +49,7 @@ class ProjectCommissionFund(models.Model):
     amount_earned = models.PositiveIntegerField(_("Amount earned"), default=None, null=True)
     is_validated_by_admin = models.BooleanField(_("Is validated by admin"), default=None, null=True)
     last_notification_file = DynamicStorageFileField(_("Last notification file"), blank=True, upload_to=get_file_path, validators=[FileExtensionValidator(["pdf"])])
+    is_review_validated_by_admin = models.BooleanField(_("Is Review validated by admin"), default=None, null=True)
 
     def __str__(self):
         return f"{self.project} - {self.commission_fund}"
@@ -89,5 +90,6 @@ class ProjectCommissionFund(models.Model):
         return {
             "amount_earned",
             "is_validated_by_admin",
+            "is_review_validated_by_admin",
             "project_id",
         }
