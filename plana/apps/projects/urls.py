@@ -94,6 +94,8 @@ pcf_actions = [
     ("validate", "validate"),
     ("reject", "reject"),
     ("allocate", "allocate"),
+    ("review/validate", "review_validate"),
+    ("review/return", "review_return"),
 ]
 urlpatterns += [
     path(

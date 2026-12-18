@@ -399,6 +399,7 @@ class ProjectTransferSerializer(serializers.ModelSerializer):
         return data
 
 
+# TODO : delete
 class ProjectStatusSerializer(serializers.ModelSerializer):
     """Serializer for status field."""
     project_status = serializers.ChoiceField(choices=Project.ProjectStatus.choices, required=True)

@@ -11,7 +11,8 @@ from plana.apps.commissions.serializers.commission_fund import CommissionFundRea
 from plana.apps.projects.models import ProjectComment
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
-from plana.apps.projects.notifications import send_pcf_notification_mail_with_attachments
+from plana.apps.projects.notifications import send_pcf_notification_mail_with_attachments, \
+    send_project_status_update_notification
 from plana.libs.mail_template.models import MailTemplate
 from plana.utils import send_mail
 
@@ -38,9 +39,10 @@ class ProjectCommissionFundMinimalDataSerializer(serializers.ModelSerializer):
 
 class BaseProjectCommissionFundValidationSerializer(serializers.Serializer):
     def validate(self, data):
-        # TODO : Cannot change the validation afterwards even if still processing ?
         if not self.instance.project.project_status == Project.ProjectStatus.PROJECT_PROCESSING:
-            raise serializers.ValidationError({"workflow": _("Cannot update the validation of a ProjectCommissionFund for a not processing project.")})
+            raise serializers.ValidationError({"project_status": _("Cannot update the validation of a ProjectCommissionFund for a not processing project.")})
+        if self.instance.is_validated_by_admin is not None:
+            raise serializers.ValidationError({"workflow": _("Cannot update the validation of a ProjectCommissionFund when a decision has already been made.")})
         return data
 
     def update(self, instance, validated_data):
@@ -152,6 +154,95 @@ class ProjectCommissionFundAllocationSerializer(serializers.ModelSerializer):
         return instance
 
 
+class BaseProjectCommissionFundReviewValidationSerializer(serializers.Serializer):
+    """Base serializer for project review validation from multiple funds."""
+    def validate(self, data):
+        if not self.instance.project.project_status == Project.ProjectStatus.PROJECT_REVIEW_PROCESSING:
+            raise serializers.ValidationError({"project_status": _("Cannot update the validation of a ProjectCommissionFund for a not processing project review.")})
+        if self.instance.is_review_validated_by_admin is not None:
+            raise serializers.ValidationError({"workflow": _("Cannot update the validation of a ProjectCommissionFund when a decision has already been made.")})
+        return data
+
+
+class ProjectCommissionFundReviewValidationSerializer(BaseProjectCommissionFundReviewValidationSerializer):
+    comment = serializers.CharField(allow_blank=True, trim_whitespace=True, required=False)
+    is_visible = serializers.BooleanField(default=False)
+
+    def validate(self, data):
+        super_data = super().validate(data)
+        return super_data
+
+    def update(self, instance, validated_data):
+        request = self.context.get("request")
+
+        # Data update
+        with transaction.atomic():
+            instance.is_review_validated_by_admin = True
+            instance.save()
+            instance.project.process_project_pcf_review_admin_validation_status_update(request=request)
+            if validated_data.get("comment"):
+                ProjectComment.objects.create(
+                    text=validated_data["comment"],
+                    is_visible=validated_data.get("is_visible", False),
+                    user=request.user,
+                    project=instance.project
+                )
+
+            # Send comment notification to project owner if needed
+            if validated_data.get("comment") and validated_data.get("is_visible"):
+                current_site = get_current_site(request)
+                context = {
+                    "site_domain": current_site.domain,
+                    "site_name": current_site.name,
+                    "comment": validated_data["comment"],
+                    "project_name": instance.project.name,
+                }
+                template = MailTemplate.objects.get(code="USER_OR_ASSOCIATION_PROJECT_COMMENT")
+                transaction.on_commit(
+                    lambda: send_mail(
+                        from_=settings.DEFAULT_FROM_EMAIL,
+                        to_=instance.project.get_project_owner_data().get("email"),
+                        subject=template.subject.replace("{{ site_name }}", context["site_name"]),
+                        message=template.parse_vars(request.user, request, context),
+                    )
+                )
+
+        return instance
+
+
+class ProjectCommissionFundReviewReturnSerializer(BaseProjectCommissionFundReviewValidationSerializer):
+    comment = serializers.CharField(allow_blank=False, trim_whitespace=True, required=True)
+
+    def validate(self, data):
+        super_data = super().validate(data)
+        super_data["is_review_validated_by_admin"] = None
+        return super_data
+
+    def update(self, instance, validated_data):
+        request = self.context["request"]
+        with transaction.atomic():
+            # No instance save here because is_review_validated_by_admin shoulda stay None
+            # Save new project status
+            project = instance.project
+            project.project_status = Project.ProjectStatus.PROJECT_REVIEW_DRAFT_PROCESSED
+            project.save()
+
+            # Create mandatory comment
+            ProjectComment.objects.create(
+                text=validated_data["comment"],
+                is_visible=True,
+                user=request.user,
+                project=project
+            )
+
+            # Send notification email (only when all actions done)
+            transaction.on_commit(
+                lambda: send_project_status_update_notification(request=request, project_obj=project, comment=validated_data["comment"])
+            )
+        return instance
+
+
+# TODO : remove workflow-only fields
 class ProjectCommissionFundDataSerializer(serializers.ModelSerializer):
     """Fields that can be updated by project's bearer or validator."""
 

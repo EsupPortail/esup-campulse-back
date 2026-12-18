@@ -21,7 +21,8 @@ from plana.apps.projects.serializers.project_commission_fund import (
     ProjectCommissionFundDataSerializer,
     ProjectCommissionFundSerializer,
     ProjectCommissionFundAllocationSerializer, ProjectCommissionFundRejectionSerializer,
-    ProjectCommissionFundValidationSerializer,
+    ProjectCommissionFundValidationSerializer, ProjectCommissionFundReviewValidationSerializer,
+    ProjectCommissionFundReviewReturnSerializer,
 )
 from ..filters import ProjectCommissionFundFilter
 
@@ -249,6 +250,10 @@ class ProjectCommissionFundWorkflowViewSet(viewsets.GenericViewSet):
             return ProjectCommissionFundRejectionSerializer
         if self.action == "allocate":
             return ProjectCommissionFundAllocationSerializer
+        if self.action == "review_validate":
+            return ProjectCommissionFundReviewValidationSerializer
+        if self.action == "review_return":
+            return ProjectCommissionFundReviewReturnSerializer
 
     def get_object(self):
         pcf = get_object_or_404(
@@ -290,5 +295,23 @@ class ProjectCommissionFundWorkflowViewSet(viewsets.GenericViewSet):
         """
         Dedicated action to allocate funds to a project by a manager
         A comment is mandatory and a notification email is sent to inform the project owner of the decision made
+        """
+        return self._handle_pcf_action(request)
+
+    @action(detail=False, methods=["post"], url_path="review/validate")
+    def review_validate(self, request, *args, **kwargs):
+        """
+        Dedicated action to validate a project review by a manager
+        A comment can be given, visible or not for project owner
+        A notification email is sent if needed : project review becomes validated and/or for new comment created
+        """
+        return self._handle_pcf_action(request)
+
+    @action(detail=False, methods=["post"], url_path="review/return")
+    def review_return(self, request, *args, **kwargs):
+        """
+        Dedicated action to return a project review by a manager
+        A comment is mandatory and visible for project owner
+        A notification email is sent for the new comment created
         """
         return self._handle_pcf_action(request)
