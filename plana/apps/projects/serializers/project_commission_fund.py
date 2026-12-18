@@ -118,7 +118,7 @@ class ProjectCommissionFundAllocationSerializer(serializers.ModelSerializer):
             })
 
         if self.instance.amount_earned is not None:
-            raise serializers.ValidationError({"already allocated": _("Cannot change the amount allocated once defined.")})
+            raise serializers.ValidationError({"already_allocated": _("Cannot change the amount allocated once defined.")})
 
         if not self.instance.is_validated_by_admin:
             raise serializers.ValidationError({
@@ -160,7 +160,10 @@ class BaseProjectCommissionFundReviewValidationSerializer(serializers.Serializer
         if not self.instance.project.project_status == Project.ProjectStatus.PROJECT_REVIEW_PROCESSING:
             raise serializers.ValidationError({"project_status": _("Cannot update the validation of a ProjectCommissionFund for a not processing project review.")})
         if self.instance.is_review_validated_by_admin is not None:
-            raise serializers.ValidationError({"workflow": _("Cannot update the validation of a ProjectCommissionFund when a decision has already been made.")})
+            raise serializers.ValidationError({"workflow": _("Cannot update a project review validation for a fund when a decision has already been made.")})
+        if self.instance.amount_earned is None or self.instance.amount_earned == 0:
+            raise serializers.ValidationError({"not_allocated": _("Cannot update the project review validation for a not allocated ProjectCommissionFund.")})
+
         return data
 
 

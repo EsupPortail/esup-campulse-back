@@ -6,7 +6,8 @@ from django.db import migrations, models
 def validate_project_review_new_workflow(apps, schema_editor):
     ProjectCommissionFund = apps.get_model('projects', 'ProjectCommissionFund')
     ProjectCommissionFund.objects.filter(
-        project__project_status="PROJECT_REVIEW_VALIDATED"
+        project__project_status="PROJECT_REVIEW_VALIDATED",
+        amount_earned__gt=0
     ).update(is_review_validated_by_admin=True)
 
 
