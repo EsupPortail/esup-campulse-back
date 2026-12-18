@@ -59,6 +59,8 @@ class ProjectCommentDataSerializer(serializers.ModelSerializer):
             context = {
                 "site_domain": current_site.domain,
                 "site_name": current_site.name,
+                "comment": validated_data["text"],
+                "project_name": validated_data["project"].name,
             }
             template = MailTemplate.objects.get(code="USER_OR_ASSOCIATION_PROJECT_COMMENT")
             send_mail(

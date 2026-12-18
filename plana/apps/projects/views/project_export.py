@@ -1,7 +1,7 @@
 """Views for project PDF generation."""
 
 from django.utils.translation import gettext_lazy as _
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, response, status
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
 
@@ -28,14 +28,6 @@ class ProjectDataExport(generics.RetrieveAPIView):
     queryset = Project.visible_objects.all()
     serializer_class = ProjectSerializer
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectSerializer,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        },
-    )
     def get(self, request, *args, **kwargs):
         """Retrieve a PDF file."""
         project = self.get_object()
@@ -103,6 +95,7 @@ class ProjectDataExport(generics.RetrieveAPIView):
         return generate_pdf_response(filename, data, "project_summary", request.build_absolute_uri("/"))
 
 
+@extend_schema_view(get=extend_schema(tags=["projects/review"]))
 class ProjectReviewDataExport(generics.RetrieveAPIView):
     """/projects/{id}/review/pdf_export route."""
 
@@ -110,14 +103,6 @@ class ProjectReviewDataExport(generics.RetrieveAPIView):
     queryset = Project.visible_objects.all()
     serializer_class = ProjectReviewSerializer
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectSerializer,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        },
-    )
     def get(self, request, *args, **kwargs):
         """Retrieve a PDF file."""
         project = self.get_object()

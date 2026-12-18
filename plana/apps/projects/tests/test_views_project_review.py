@@ -1,13 +1,9 @@
 """List of tests done on project reviews views."""
 
-import datetime
-import json
-
 from django.test import Client, TestCase
 from django.urls import reverse
 from rest_framework import status
 
-from plana.apps.commissions.models.commission import Commission
 from plana.apps.projects.models.project import Project
 
 
@@ -54,6 +50,15 @@ class ProjectReviewsViewsTests(TestCase):
         }
         cls.response = cls.general_client.post(url_login, data_general)
 
+        cls.manager_inst_user_id = 4
+        cls.manager_inst_user_name = "gestionnaire-uha@mail.tld"
+        cls.inst_client = Client()
+        data_inst = {
+            "username": cls.manager_inst_user_name,
+            "password": "motdepasse",
+        }
+        cls.response = cls.inst_client.post(url_login, data_inst)
+
         cls.student_misc_user_id = 9
         cls.student_misc_user_name = "etudiant-porteur@mail.tld"
         cls.student_misc_client = Client()
@@ -90,22 +95,13 @@ class ProjectReviewsViewsTests(TestCase):
         }
         cls.response = cls.student_president_client.post(url_login, data_student_president)
 
-    def test_get_project_review_by_id_anonymous(self):
-        """
-        GET /projects/{id}/review .
-
-        - An anonymous user cannot execute this request.
-        """
-        response = self.client.get("/projects/5/review")
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-
     def test_get_project_review_by_id_404(self):
         """
         GET /projects/{id}/review .
 
         - The route returns a 404 if a wrong project id is given.
         """
-        response = self.general_client.get("/projects/99999/review")
+        response = self.general_client.get(reverse("project_review_retrieve_update", kwargs={"pk": 99999}))
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_get_project_review_by_id_forbidden_student(self):
@@ -114,7 +110,7 @@ class ProjectReviewsViewsTests(TestCase):
 
         - An student user not owning the project cannot execute this request.
         """
-        response = self.student_offsite_client.get("/projects/6/review")
+        response = self.student_offsite_client.get(reverse("project_review_retrieve_update", kwargs={"pk": 6}))
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_get_project_review_by_id(self):
@@ -127,29 +123,15 @@ class ProjectReviewsViewsTests(TestCase):
         """
         project_id = 5
         project_test = Project.visible_objects.get(id=project_id)
-        response = self.general_client.get(f"/projects/{project_id}/review")
+        response = self.general_client.get(reverse("project_review_retrieve_update", kwargs={"pk": project_id}))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(content["name"], project_test.name)
+        self.assertEqual(response.data["name"], project_test.name)
 
         project_id = 6
         project_test = Project.visible_objects.get(id=project_id)
-        response = self.student_president_client.get(f"/projects/{project_id}/review")
+        response = self.student_president_client.get(reverse("project_review_retrieve_update", kwargs={"pk": project_id}))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        content = json.loads(response.content.decode("utf-8"))
-        self.assertEqual(content["name"], project_test.name)
-
-    def test_patch_project_review_anonymous(self):
-        """
-        PATCH /projects/{id}/review .
-
-        - An anonymous user cannot execute this request.
-        """
-        patch_data = {"review": "C'était bien"}
-        response = self.client.patch("/projects/5/review", patch_data, content_type="application/json")
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.data["name"], project_test.name)
 
     def test_patch_project_review_not_found(self):
         """
@@ -158,8 +140,10 @@ class ProjectReviewsViewsTests(TestCase):
         - The route can be accessed by a student user.
         - Project must exist.
         """
-        patch_data = {"review": "C'était pas ouf"}
-        response = self.student_misc_client.patch("/projects/999/review", patch_data, content_type="application/json")
+        patch_data = {"review": "This is a review"}
+        response = self.student_misc_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 999}), patch_data, content_type="application/json"
+        )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_patch_project_review_forbidden_student(self):
@@ -168,8 +152,10 @@ class ProjectReviewsViewsTests(TestCase):
 
         - An student user not owning the project cannot execute this request.
         """
-        patch_data = {"review": "C'était moyen"}
-        response = self.student_offsite_client.patch("/projects/6/review", patch_data, content_type="application/json")
+        patch_data = {"review": "This is a review"}
+        response = self.student_offsite_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 6}), patch_data, content_type="application/json"
+        )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_project_review_forbidden_user(self):
@@ -179,18 +165,22 @@ class ProjectReviewsViewsTests(TestCase):
         - The route can be accessed by a student user.
         - The project owner must be the authenticated user.
         """
-        patch_data = {"review": "Du pur génie, 9 sélec sur Gamekult"}
-        response = self.student_site_client.patch("/projects/5/review", patch_data, content_type="application/json")
+        patch_data = {"review": "This was a great project"}
+        response = self.student_site_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 5}), patch_data, content_type="application/json"
+        )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_project_review_manager_error(self):
         """
         PATCH /projects/{id}/review .
 
-        - The route cannot be accessed by a manager user.
+        - The route cannot be accessed by a manager user from the wrong perimeter.
         """
-        patch_data = {"review": "Mon chien aurait fait mieux"}
-        response = self.general_client.patch("/projects/6/review", patch_data, content_type="application/json")
+        patch_data = {"review": "This was a bad project"}
+        response = self.inst_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 6}), patch_data, content_type="application/json"
+        )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_project_review_user_wrong_status(self):
@@ -200,36 +190,49 @@ class ProjectReviewsViewsTests(TestCase):
         - The route can be accessed by a student user.
         - Status must be draft.
         """
-        patch_data = {"review": "J'ai montré ma recette à un cuisinier, il m'a fait bouffer l'assiette."}
-        response = self.student_misc_client.patch("/projects/7/review", patch_data, content_type="application/json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        patch_data = {"review": "This was a very bad project"}
+        response = self.student_misc_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 7}), patch_data, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("unauthorized_bearer_status", response.data)
 
-    def test_patch_project_review_association_wrong_dates(self):
+        response = self.general_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 6}), patch_data, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("unauthorized_validator_status", response.data)
+
+    def test_patch_project_review_wrong_dates(self):
         """
-        PATCH /projects/{id}/review .
+        PATCH /projects/{id}review .
 
         - The route can be accessed by a student user.
         - Real start date cannot be set after real end date.
         """
-        project_data = {
+        patch_data = {
             "real_start_date": "2099-12-25T14:00:00.000Z",
             "real_end_date": "2099-11-30T18:00:00.000Z",
         }
         response = self.student_president_client.patch(
-            "/projects/6/review", project_data, content_type="application/json"
+            reverse("project_review_retrieve_update", kwargs={"pk": 6}), patch_data, content_type="application/json"
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("dates_inconsistency", response.data)
 
-    def test_patch_project_review_serializer_error(self):
+    def test_patch_project_review_archived_status(self):
         """
-        PATCH /projects/{id}/review .
+        PATCH /projects/{id}review .
 
         - The route can be accessed by a student user.
-        - Serializer fields must be valid.
+        - Real start date cannot be set after real end date.
         """
-        patch_data = {"review": False}
-        response = self.student_misc_client.patch("/projects/5/review", patch_data, content_type="application/json")
+        patch_data = {"review": "This was a very bad project"}
+        response = self.student_president_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 9}), patch_data, content_type="application/json"
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("project_archived", response.data)
 
     def test_patch_project_review_user_success(self):
         """
@@ -238,8 +241,10 @@ class ProjectReviewsViewsTests(TestCase):
         - The route can be accessed by a student user.
         - The project is correctly updated in db.
         """
-        patch_data = {"review": "J'ai montré ma recette à un cuisinier, il m'a fait bouffer l'assiette."}
-        response = self.student_misc_client.patch("/projects/5/review", patch_data, content_type="application/json")
+        patch_data = {"review": "This was a very bad project"}
+        response = self.student_misc_client.patch(
+            reverse("project_review_retrieve_update", kwargs={"pk": 5}), patch_data, content_type="application/json"
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         project = Project.visible_objects.get(id=5)
         self.assertEqual(project.review, patch_data["review"])

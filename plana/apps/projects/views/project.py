@@ -1,38 +1,30 @@
 """Views directly linked to projects."""
 
-import datetime
-
-from django.db import models, transaction
+from django.db import models
 from django.utils.translation import gettext_lazy as _
 from django_filters import rest_framework as drf_filters
 from drf_spectacular.utils import extend_schema
-from rest_framework import filters, generics, response, status
-from rest_framework.generics import get_object_or_404
+from rest_framework import filters, generics, response, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import DjangoModelPermissions, IsAuthenticated
-from rest_framework.response import Response
 
-from plana.apps.associations.models.association import Association
-from plana.apps.commissions.models import Fund, CommissionFund
-from plana.apps.institutions.models.institution import Institution
 from plana.apps.projects.models.project import Project
 from plana.apps.projects.models.project_commission_fund import ProjectCommissionFund
 from plana.apps.projects.serializers.project import (
-    ProjectPartialDataSerializer,
-    ProjectSerializer,
-    ProjectStatusSerializer,
-    ProjectUpdateManagerSerializer,
-    ProjectUpdateSerializer, ProjectPostponeSerializer,
+    ProjectPartialDataSerializer, ProjectSerializer, ProjectCreateSerializer, ProjectStatusSerializer,
+    ProjectUpdateSerializer, ProjectPostponeSerializer, ProjectSubmitSerializer, ProjectTransferSerializer,
+    ProjectRetakeSerializer, ProjectReturnSerializer,
 )
-from plana.apps.users.models.user import AssociationUser
 from plana.pagination import BasePageNumberPagination
 from ..filters import ProjectFilter
 
-from ..permissions import ProjectUpdatePermission, CanAccessOrEditProjectPermission
-from ..notifications import send_pcf_notification_mail_with_attachments
+from ..permissions import CanAccessOrEditProjectPermission, \
+    SubmitProjectPermission, ManageWorkflowProjectPermission, PresidentProjectPermission
 
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
+# TODO : unittests
 class ProjectListCreate(generics.ListCreateAPIView):
     """/projects/ route."""
 
@@ -51,65 +43,33 @@ class ProjectListCreate(generics.ListCreateAPIView):
     ]
 
     def get_queryset(self):
-        request = self.request
-        queryset = Project.visible_objects.all().select_related("association", "user", "association_user").annotate_projects_data()
+        user_associations_ids = self.request.user.get_user_associations()
+        user_projects_ids = Project.visible_objects.filter(
+            models.Q(user_id=self.request.user.pk) | models.Q(association_id__in=user_associations_ids)
+        ).values_list("id")
 
-        if not request.user.has_perm("projects.view_project_any_fund"):
-            managed_funds = request.user.get_user_managed_funds()
-            if managed_funds.exists():
-                user_funds_ids = managed_funds
-            else:
-                user_funds_ids = request.user.get_user_funds()
-        else:
-            user_funds_ids = Fund.objects.all().values_list("id")
-
-        if not request.user.has_perm("projects.view_project_any_institution"):
-            user_institutions_ids = request.user.get_user_managed_institutions()
-        else:
-            user_institutions_ids = Institution.objects.all().values_list("id")
-
-        if not request.user.has_perm("projects.view_project_any_fund") or not request.user.has_perm(
-            "projects.view_project_any_institution"
-        ):
-            user_associations_ids = request.user.get_user_associations()
-            user_projects_ids = Project.visible_objects.filter(
-                models.Q(user_id=request.user.pk) | models.Q(association_id__in=user_associations_ids)
-            ).values_list("id")
-            if not request.user.has_perm("projects.view_project_any_status"):
-                queryset = queryset.filter(
-                    models.Q(id__in=user_projects_ids)
-                    | models.Q(
-                        projectcommissionfund__commission_fund__fund_id__in=user_funds_ids,
-                        project_status__in=Project.ProjectStatus.get_commissionnable_project_statuses(),
-                    )
-                    | models.Q(association__institution_id__in=user_institutions_ids)
-                )
-            else:
-                queryset = queryset.filter(
-                    models.Q(id__in=user_projects_ids)
-                    | models.Q(projectcommissionfund__commission_fund__fund_id__in=user_funds_ids)
-                    | models.Q(association__institution_id__in=user_institutions_ids)
-                )
-
-        queryset = queryset.prefetch_related(
-            models.Prefetch(
-                'projectcommissionfund_set',
-                queryset=ProjectCommissionFund.objects.select_related(
-                    'commission_fund__commission',
-                    'commission_fund__fund'
+        return (
+            Project.visible_objects.filter(id__in=user_projects_ids)
+            .exclude_other_asso_members_drafts(self.request.user)
+            .select_related("association", "user", "association_user")
+            .annotate_projects_data()
+            .prefetch_related(
+                models.Prefetch(
+                    "projectcommissionfund_set",
+                    queryset=ProjectCommissionFund.objects.select_related(
+                        "commission_fund__commission",
+                        "commission_fund__fund",
+                    ),
                 )
             )
-        ).distinct()
-
-        # FIXME : temporary solution to exclude draft projects for managers
-        if request.user.is_staff:
-            return queryset.exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT).order_by_project_statuses_manage()
-
-        return queryset.order_by("edition_date")
+            .distinct()
+            .order_by_project_statuses_bearer()
+            .order_by("edition_date")
+        )
 
     def get_serializer_class(self):
         if self.request.method == "POST":
-            self.serializer_class = ProjectUpdateSerializer
+            self.serializer_class = ProjectCreateSerializer
         else:
             self.serializer_class = ProjectPartialDataSerializer
         return super().get_serializer_class()
@@ -117,141 +77,173 @@ class ProjectListCreate(generics.ListCreateAPIView):
     @extend_schema(
         responses={
             status.HTTP_201_CREATED: ProjectSerializer,
-            status.HTTP_400_BAD_REQUEST: None,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
         }
     )
     def post(self, request, *args, **kwargs):
         """Create a new project."""
-        if (
-            "association" in request.data
-            and request.data["association"] is not None
-            and request.data["association"] != ""
-        ):
-            association = get_object_or_404(Association, id=request.data["association"])
-
-            if association.can_submit_projects and association.is_enabled:
-                try:
-                    member = AssociationUser.objects.get(
-                        association_id=request.data["association"],
-                        user_id=request.user.pk,
-                    )
-                    if (
-                        not member.is_president
-                        and not request.user.is_president_in_association(request.data["association"])
-                    ) or not request.user.has_perm("projects.add_project_association"):
-                        return response.Response(
-                            {"error": _("User not allowed to create a new project for this association.")},
-                            status=status.HTTP_403_FORBIDDEN,
-                        )
-                except AssociationUser.DoesNotExist:
-                    return response.Response(
-                        {"error": _("User not allowed in this association.")},
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
-            else:
-                return response.Response(
-                    {"error": _("Association not allowed to create a new project.")},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
-
-        if (
-            "user" in request.data
-            and request.data["user"] is not None
-            and request.data["user"] != ""
-            and (
-                not request.user.can_submit_projects
-                or not request.user.is_active
-                or int(request.data["user"]) != request.user.pk
-                or not request.user.has_perm("projects.add_project_user")
-            )
-        ):
-            return response.Response(
-                {"error": _("User not allowed to create a new project.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         write_serializer = self.get_serializer(data=request.data)
         write_serializer.is_valid(raise_exception=True)
 
-        if (
-            "association" in request.data
-            and request.data["association"] is not None
-            and request.data["association"] != ""
-        ) and ("user" in request.data and request.data["user"] is not None and request.data["user"] != ""):
-            return response.Response(
-                {"error": _("A project can only have one affectation.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if (
-            "association" not in request.data
-            or request.data["association"] is None
-            or request.data["association"] == ""
-        ) and ("user" not in request.data or request.data["user"] is None or request.data["user"] == ""):
-            return response.Response(
-                {"error": _("Missing affectation of the new project.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if (
-            ("user" in request.data and "association_user" in request.data)
-            or ("association" not in request.data and "association_user" in request.data)
-            or ("association_user" not in request.data and "association" in request.data)
-        ):
-            return response.Response(
-                {"error": _("Cannot add a user from an association.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if "association" in request.data and "association_user" in request.data:
-            association_user = AssociationUser.objects.filter(
-                id=request.data["association_user"],
-                association_id=request.data["association"],
-            )
-            if not association_user.exists():
-                return response.Response(
-                    {"error": _("Link between association and user does not exist.")},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-
-        if (
-            "amount_students_audience" in request.data
-            and "amount_all_audience" in request.data
-            and int(request.data["amount_students_audience"]) > int(request.data["amount_all_audience"])
-        ):
-            return response.Response(
-                {"error": _("Number of students in audience cannot exceed number of all people in audience.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if (
-            "planned_start_date" in request.data
-            and "planned_end_date" in request.data
-            and datetime.datetime.strptime(request.data["planned_start_date"], DATETIME_FORMAT)
-            > datetime.datetime.strptime(request.data["planned_end_date"], DATETIME_FORMAT)
-        ):
-            return response.Response(
-                {"error": _("Can't set planned start date after planned end date.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        today = datetime.date.today()
         # Returns Project with details about linked objects
-        project_instance = write_serializer.save(
-            creation_date=today,
-            edition_date=today
-        )
+        project_instance = write_serializer.save()
         annotated_project = Project.objects.annotate_bearer_counts().get(pk=project_instance.pk)
         read_serializer = ProjectSerializer(annotated_project, context=self.get_serializer_context())
         return response.Response(read_serializer.data, status=status.HTTP_201_CREATED)
 
 
+# TODO : unittests
+# TODO : more accurate permissions classes once extended groups rules are implemented
+class ProjectManageList(generics.ListAPIView):
+    """/projects/manage route."""
+
+    queryset = Project.objects.all()
+    filter_backends = [filters.SearchFilter, drf_filters.DjangoFilterBackend]
+    filterset_class = ProjectFilter
+    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    serializer_class = ProjectPartialDataSerializer
+    pagination_class = BasePageNumberPagination
+    search_fields = [
+        "name__nospaces__unaccent",
+        "creation_date__year",
+        "manual_identifier",
+        "user_id",
+        "association_id",
+        "commission_dates",
+    ]
+
+    def get_queryset(self):
+        # Retrieve manager or fund member authorized funds and institutions
+        managed_funds = self.request.user.get_user_managed_funds()
+        user_funds_ids = managed_funds if managed_funds.exists() else self.request.user.get_user_funds()
+        user_institutions_ids = self.request.user.get_user_managed_institutions()
+
+        return (
+            Project.visible_objects.all()
+            .select_related("association", "user", "association_user")
+            .annotate_projects_data()
+            .filter(
+                # Fund members
+                models.Q(
+                    projectcommissionfund__commission_fund__fund_id__in=user_funds_ids,
+                    project_status__in=Project.ProjectStatus.get_commissionnable_project_statuses(),
+                )
+                # Managers
+                | models.Q(association__institution_id__in=user_institutions_ids)
+            )
+            .exclude(project_status=Project.ProjectStatus.PROJECT_DRAFT)
+            .prefetch_related(
+                models.Prefetch(
+                    'projectcommissionfund_set',
+                    queryset=ProjectCommissionFund.objects.select_related(
+                        'commission_fund__commission',
+                        'commission_fund__fund'
+                    )
+                )
+            )
+            .distinct()
+            .order_by_project_statuses_manage()
+        )
+
+#        # FIXME : still need use of this system ?
+#        if not request.user.has_perm("projects.view_project_any_fund"):
+#            ...
+#        else:
+#            user_funds_ids = Fund.objects.all().values_list("id")
+
+#        # FIXME : still need use of this system ?
+#        if not request.user.has_perm("projects.view_project_any_institution"):
+#            user_institutions_ids = request.user.get_user_managed_institutions()
+#        else:
+#            user_institutions_ids = Institution.objects.all().values_list("id")
+
+
+class ProjectWorkflowViewSet(viewsets.GenericViewSet):
+    """/projects/{id} routes dedicated to workflow actions for projects"""
+    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    http_method_names = ["post"]
+    queryset = Project.objects.all()
+
+    def get_queryset(self):
+        return (
+            Project.visible_objects.all()
+            .annotate_bearer_counts()
+            .annotate_projects_data()
+            .select_related("association", "user", "association_user")
+            .prefetch_related("projectcommissionfund_set")
+        )
+
+    def get_permissions(self):
+        if self.action in ["return_project", "retake_project", "postpone"]:
+            return [IsAuthenticated(), ManageWorkflowProjectPermission()]
+        elif self.action == "submit":
+            return [IsAuthenticated(), DjangoModelPermissions(), SubmitProjectPermission()]
+        elif self.action == "transfer":
+            return [IsAuthenticated(), DjangoModelPermissions(), PresidentProjectPermission()]
+        return super().get_permissions()
+
+    def get_serializer_class(self):
+        if self.action == "retake_project":
+            return ProjectRetakeSerializer
+        if self.action == "submit":
+            return ProjectSubmitSerializer
+        if self.action == "transfer":
+            return ProjectTransferSerializer
+        if self.action == "return_project":
+            return ProjectReturnSerializer
+        if self.action == "postpone":
+            return ProjectPostponeSerializer
+
+    def _handle_status_action(self, request):
+        project = self.get_object()
+        serializer = self.get_serializer(instance=project, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return response.Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="submit")
+    def submit(self, request, *args, **kwargs):
+        """
+        Dedicated action to submit a project as a bearer, so it can get validated by a manager
+        A notification email is sent
+        """
+        return self._handle_status_action(request)
+
+    @action(detail=True, methods=["post"], url_path="transfer")
+    def transfer(self, request, *args, **kwargs):
+        """
+        Dedicated action to transfer a project to someone else in an association as its bearer or president
+        This action can be done at any time in the workflow, as long as the project is not in a finished status
+        """
+        return self._handle_status_action(request)
+
+    @action(detail=True, methods=["post"], url_path="return")
+    def return_project(self, request, *args, **kwargs):
+        """
+        Dedicated action to return a project to its bearer, so it can get its data updated
+        A comment is mandatory and a notification email is sent
+        """
+        return self._handle_status_action(request)
+
+    @action(detail=True, methods=["post"], url_path="retake")
+    def retake_project(self, request, *args, **kwargs):
+        """
+        Dedicated action to retake a project as manager, so it can get its data updated by himself
+        No notification email nor comment is sent
+        """
+        return self._handle_status_action(request)
+
+    @action(detail=True, methods=["post"], url_path="postpone")
+    def postpone(self, request, *args, **kwargs):
+        """
+        Dedicated action to postpone a Project to another Commission while keeping its funds data
+        A comment is mandatory and a notification email is sent
+        """
+        return self._handle_status_action(request)
+
+
 class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
     """/projects/{id} route."""
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, DjangoModelPermissions, CanAccessOrEditProjectPermission]
     http_method_names = ["get", "patch", "delete"]
     queryset = Project.objects.all()
 
@@ -266,25 +258,10 @@ class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         if self.request.method == "PATCH":
-            if self.request.user.has_perm("projects.change_project_as_bearer"):
-                self.serializer_class = ProjectUpdateSerializer
-            elif self.request.user.has_perm("projects.change_project_as_validator"):
-                self.serializer_class = ProjectUpdateManagerSerializer
-            # TODO OpenAPI problem if no serializer given.
-            else:
-                self.serializer_class = ProjectSerializer
-        else:
-            self.serializer_class = ProjectSerializer
-        return super().get_serializer_class()
+            return ProjectUpdateSerializer
+        return ProjectSerializer
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectSerializer,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        },
-    )
+    @extend_schema(responses={status.HTTP_200_OK: ProjectSerializer})
     def get(self, request, *args, **kwargs):
         """Retrieve a project with all its details."""
         project = self.get_object()
@@ -314,112 +291,18 @@ class ProjectRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
 
         return self.retrieve(request, *args, **kwargs)
 
-    @extend_schema(
-        responses={
-            status.HTTP_200_OK: ProjectSerializer,
-            status.HTTP_400_BAD_REQUEST: None,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        }
-    )
+    @extend_schema(responses={status.HTTP_200_OK: ProjectSerializer})
     def patch(self, request, *args, **kwargs):
         """Update project details."""
         project = self.get_object()
-
         write_serializer = self.get_serializer(instance=project, data=request.data, partial=True)
         write_serializer.is_valid(raise_exception=True)
 
-        if not request.user.can_edit_project(project):
-            return response.Response(
-                {"error": _("Not allowed to update this project.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if (
-            not request.user.has_perm("projects.change_project_as_validator")
-            and project.project_status not in Project.ProjectStatus.get_unfinished_project_statuses()
-        ):
-            return response.Response(
-                {"error": _("Project is not a draft that can be edited.")},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if "association_user" in request.data and project.user_id is not None:
-            return response.Response(
-                {"error": _("Cannot add a user from an association.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if "association_user" in request.data:
-            association_user_count = AssociationUser.objects.filter(
-                id=request.data["association_user"],
-                association_id=project.association_id,
-            ).count()
-            if association_user_count == 0:
-                return response.Response(
-                    {"error": _("Link between association and user does not exist.")},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-
-        expired_project_commission_dates = ProjectCommissionFund.objects.filter(
-            project_id=project.id,
-            commission_fund__commission__submission_date__lt=datetime.datetime.today()
-        ).exists()
-
-        if (
-            expired_project_commission_dates
-            and "planned_start_date" not in request.data
-            and "planned_end_date" not in request.data
-        ):
-            return response.Response(
-                {"error": _("Project is linked to expired commissions.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Bearer edit of an already submitted project is only possible if its commission edition_date is not in the past
-        if request.user.has_perm("projects.change_project_as_bearer") and not project.can_still_be_edited_by_bearer():
-            return response.Response(
-                {"past_edition_date": _("Edition date for this commission is gone.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if (
-            "amount_students_audience" in request.data
-            and "amount_all_audience" in request.data
-            and int(request.data["amount_students_audience"]) > int(request.data["amount_all_audience"])
-        ):
-            return response.Response(
-                {"error": _("Number of students in audience cannot exceed number of all people in audience.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if (
-            "planned_start_date" in request.data
-            and "planned_end_date" in request.data
-            and datetime.datetime.strptime(request.data["planned_start_date"], DATETIME_FORMAT)
-            > datetime.datetime.strptime(request.data["planned_end_date"], DATETIME_FORMAT)
-        ):
-            return response.Response(
-                {"error": _("Can't set planned start date after planned end date.")},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
         # Returns Project with details about linked objects
-        project_instance = write_serializer.save(
-            edition_date=datetime.date.today()
-        )
+        project_instance = write_serializer.save()
         read_serializer = ProjectSerializer(project_instance, context=self.get_serializer_context())
         return response.Response(read_serializer.data, status=status.HTTP_200_OK)
 
-    @extend_schema(
-        responses={
-            status.HTTP_204_NO_CONTENT: ProjectSerializer,
-            status.HTTP_401_UNAUTHORIZED: None,
-            status.HTTP_403_FORBIDDEN: None,
-            status.HTTP_404_NOT_FOUND: None,
-        }
-    )
     def delete(self, request, *args, **kwargs):
         """Destroys a project."""
         project = self.get_object()
@@ -448,46 +331,3 @@ class ProjectStatusUpdate(generics.UpdateAPIView):
 
     def get_queryset(self):
         return Project.visible_objects.all()
-
-
-class ProjectCommissionPostponeView(generics.GenericAPIView):
-    """Custom view to postpone a Project to another Commission while keeping its funds data"""
-    queryset = Project.objects.all()
-    serializer_class = ProjectPostponeSerializer
-    permission_classes = [IsAuthenticated, DjangoModelPermissions, ProjectUpdatePermission]
-    http_method_names = ["patch"]
-    lookup_url_kwarg = "project_id"
-
-    def get_queryset(self):
-        return Project.visible_objects.all()
-
-    def patch(self, request, *args, **kwargs):
-        project = self.get_object()
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        new_commission = serializer.validated_data["new_commission_id"]
-
-        # Updating ProjectCommissionFund links
-        with transaction.atomic():
-            # Mapping funds with CommissionFund ids of the new commission
-            new_commission_funds_map = {
-                cf.fund_id: cf.id
-                for cf in CommissionFund.objects.filter(commission=new_commission)
-            }
-
-            # For each existing PCF object, update CommissionFund id based on previous mapped funds and project funds
-            project_commission_funds = ProjectCommissionFund.objects.filter(project=project)
-            for pcf in project_commission_funds:
-                fund = pcf.commission_fund.fund
-                new_cf_id = new_commission_funds_map.get(fund.id)
-                if new_cf_id != pcf.commission_fund_id:
-                    pcf.commission_fund_id = new_cf_id
-                    pcf.save()
-                    pcf.refresh_from_db()
-                    send_pcf_notification_mail_with_attachments(request=request, pcf=pcf, notification_type="POSTPONE")
-
-        return Response(
-            {"success": _("Project successfully postponed to the new commission.")},
-            status=status.HTTP_200_OK
-        )

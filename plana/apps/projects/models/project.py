@@ -365,6 +365,29 @@ class Project(models.Model):
             self.save(update_fields=["project_status"])
             send_project_status_update_notification(request, self)
 
+    # TODO : unittests
+    def process_project_pcf_review_admin_validation_status_update(self, request) -> None:
+        """
+        Checks if every pcf is_review_validated_by_admin has been defined, and update project status accordingly if so
+        A project is considered finished (review validated) when all pcf is_review validated_by_admin have been set up
+        Only pcf with an amount_earned > 0 are included in the process
+        For now, a project review cannot be refused : is_review_validated_by_admin should never be False
+        """
+        from plana.apps.projects.notifications import send_project_status_update_notification
+        stats = self.projectcommissionfund_set.aggregate(
+            unchecked_admin_count=Count("id", filter=Q(is_review_validated_by_admin__isnull=True, amount_earned__gt=0)),
+        )
+
+        # There's still pcf waiting for review validation, do nothing here
+        if stats["unchecked_admin_count"] > 0:
+            return
+
+        new_status = self.ProjectStatus.PROJECT_REVIEW_VALIDATED
+        if self.project_status != new_status and self.can_transition_to_status(new_status):
+            self.project_status = new_status
+            self.save(update_fields=["project_status"])
+            send_project_status_update_notification(request, self)
+
     @property
     def commission(self):
         pcf = self.projectcommissionfund_set.all()

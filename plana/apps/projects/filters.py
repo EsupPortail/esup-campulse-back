@@ -82,6 +82,7 @@ class ProjectFilter(filters.FilterSet):
             )
         return queryset
 
+    # TODO : unittests
     def filter_with_other_members_projects(self, queryset, name, value):
         """
         Boolean filter with two specific filtering for display purposes

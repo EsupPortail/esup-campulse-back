@@ -1,13 +1,13 @@
 """List of URLs directly linked to operations that can be done on projects."""
 
 from django.urls import path
+from rest_framework.routers import DefaultRouter
 
 from .views.category import CategoryList
 from .views.project import (
-    ProjectCommissionPostponeView,
     ProjectListCreate,
     ProjectRetrieveUpdateDestroy,
-    ProjectStatusUpdate,
+    ProjectStatusUpdate, ProjectWorkflowViewSet, ProjectManageList,
 )
 from .views.project_category import (
     ProjectCategoryDestroy,
@@ -18,13 +18,19 @@ from .views.project_comment import ProjectCommentListCreate, ProjectCommentUpdat
 from .views.project_commission_fund import (
     ProjectCommissionFundListCreate,
     ProjectCommissionFundRetrieve,
-    ProjectCommissionFundUpdateDestroy,
+    ProjectCommissionFundUpdateDestroy, ProjectCommissionFundWorkflowViewSet,
 )
 from .views.project_export import ProjectDataExport, ProjectReviewDataExport
-from .views.project_review import ProjectReviewRetrieveUpdate
+from .views.project_review import ProjectReviewRetrieveUpdate, ProjectReviewWorkflowViewSet
+
+
+project_router = DefaultRouter(trailing_slash=False)
+project_router.register("", ProjectWorkflowViewSet, basename="project_workflow")
+project_router.register("review", ProjectReviewWorkflowViewSet, basename=f"project_review_workflow")
 
 urlpatterns = [
     path("", ProjectListCreate.as_view(), name="project_list_create"),
+    path("manage", ProjectManageList.as_view(), name="project_manage_list"),
     path(
         "<int:pk>",
         ProjectRetrieveUpdateDestroy.as_view(),
@@ -79,9 +85,23 @@ urlpatterns = [
         ProjectCommissionFundUpdateDestroy.as_view(),
         name="project_commission_fund_update_destroy",
     ),
+]
+
+urlpatterns += project_router.urls
+
+# ProjectCommissionFund specific workflow routes
+pcf_actions = [
+    ("validate", "validate"),
+    ("reject", "reject"),
+    ("allocate", "allocate"),
+    ("review/validate", "review_validate"),
+    ("review/return", "review_return"),
+]
+urlpatterns += [
     path(
-        "<int:project_id>/postpone",
-        ProjectCommissionPostponeView.as_view(),
-        name="project_commission_postpone_view",
-    ),
+        f"<int:project_id>/commission_funds/<int:commission_fund_id>/{url_suffix}",
+        ProjectCommissionFundWorkflowViewSet.as_view({"post": action_name}),
+        name=f"project_commission_fund_workflow_{action_name}",
+    )
+    for url_suffix, action_name in pcf_actions
 ]

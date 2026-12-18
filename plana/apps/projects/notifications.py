@@ -130,7 +130,7 @@ def send_pcf_notification_mail_with_attachments(request, pcf: ProjectCommissionF
     )
 
 
-def send_project_status_update_notification(request, project_obj: Project) -> None:
+def send_project_status_update_notification(request, project_obj: Project, comment: str = "") -> None:
     """Used to send notifications on main project status update (commission related), from bearer or manager"""
 
     def _get_bearer_context(project):
@@ -168,6 +168,7 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
             "PROJECT_REJECTED": "USER_OR_ASSOCIATION_PROJECT_REJECTION",
             "PROJECT_VALIDATED": "USER_OR_ASSOCIATION_PROJECT_CONFIRMATION",
             "PROJECT_REVIEW_DRAFT": "USER_OR_ASSOCIATION_PROJECT_NEEDS_REVIEW",
+            "PROJECT_REVIEW_DRAFT_PROCESSED": "USER_OR_ASSOCIATION_PROJECT_REVIEW_NEEDS_CHANGES",
             "PROJECT_REVIEW_VALIDATED": "USER_OR_ASSOCIATION_PROJECT_REVIEW_CONFIRMATION",
             "PROJECT_CANCELED": "USER_OR_ASSOCIATION_PROJECT_CANCELLATION",
         }
@@ -182,6 +183,9 @@ def send_project_status_update_notification(request, project_obj: Project) -> No
             "commission_name": commission.name,
             "commission_date": commission.commission_date,
         }
+        # For mandatory comments to apply during some workflow actions
+        if comment:
+            validator_context["comment"] = comment
         if project.project_status == "PROJECT_VALIDATED":
             # TODO : Better history model
             History.objects.create(
