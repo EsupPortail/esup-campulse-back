@@ -92,6 +92,9 @@ INTERNAL_IPS = ["127.0.0.1", "0.0.0.0"]
 # Authentication #
 ##################
 
+# Force allauth to generate callback URLs with http://
+ACCOUNT_DEFAULT_HTTP_PROTOCOL = "http"
+
 CAS_SERVER = "https://cas-dev.unistra.fr/cas/"
 CAS_AUTHORIZED_SERVICES = [
     "http://localhost:8000/users/auth/cas_verify/",

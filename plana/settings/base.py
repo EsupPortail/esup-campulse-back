@@ -4,6 +4,7 @@ from datetime import timedelta
 from os import environ
 from os.path import join, normpath
 from pathlib import Path
+from urllib.parse import urlparse
 
 import sentry_sdk
 from sentry_sdk.integrations.django import DjangoIntegration
@@ -199,6 +200,7 @@ TEMPLATES = [
 ########
 
 CORS_ORIGIN_ALLOW_ALL = True
+CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = (
     "x-requested-with",
     "content-type",
@@ -568,6 +570,7 @@ ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_REQUIRED = True
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_DEFAULT_HTTP_PROTOCOL = "https"
+ACCOUNT_AUTHENTICATION_METHOD = "username_email"
 ACCOUNT_USERNAME_BLACKLIST = [
     "admin",
     "unistra",
@@ -580,11 +583,35 @@ ACCOUNT_USERNAME_BLACKLIST = [
 ]
 
 SOCIALACCOUNT_ADAPTER = "plana.apps.users.adapter.SocialAccountAdapter"
-SOCIALACCOUNT_EMAIL_VERIFICATION = False
-SOCIALACCOUNT_EMAIL_REQUIRED = True
 SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
+SOCIALACCOUNT_EMAIL_REQUIRED = True
+
+# Auto-link old user accounts to oidc if previously local
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+
+# Final redirect for JWT Cookies
+LOGIN_REDIRECT_URL = "/users/auth/oidc/complete/"
+SOCIALACCOUNT_LOGIN_REDIRECT_URL = "/users/auth/oidc/complete/"
+
+# Session cookies setting
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_DOMAIN = None
+
+SOCIALACCOUNT_LOGIN_ON_GET = True
+
+FRONTEND_BASE_URL = "http://localhost:5173"
+OIDC_ALLOWED_REDIRECT_ORIGINS = [
+    urlparse(FRONTEND_BASE_URL).netloc,
+]
+
+
 SOCIALACCOUNT_PROVIDERS = {
     "openid_connect": {
+        "OAUTH_PKCE_ENABLED": True,
         "APPS": [
             {
                 "provider_id": "cas",
@@ -610,11 +637,10 @@ SOCIALACCOUNT_PROVIDERS = {
         ]
     }
 }
-ACCOUNT_AUTHENTICATION_METHOD = "username_email"
-ACCOUNT_EMAIL_REQUIRED = True
 
 # Using SimpleJWT with dj-rest-auth
 SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=1),
     "ALGORITHM": "RS256",
     "SIGNING_KEY": environ.get("JWT_SIGNING_KEY", load_key("jwt-private-key.pem")),

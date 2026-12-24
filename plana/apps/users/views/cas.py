@@ -1,19 +1,22 @@
 """Special views dedicated to CAS login and operations."""
 
-import json
-
-from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
 from django.conf import settings
+from django.contrib.auth import logout
 from django.contrib.sites.shortcuts import get_current_site
 from django.db import transaction
+from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 from rest_framework import exceptions, generics, permissions
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import IsAuthenticated
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.views import APIView
 
-from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from allauth.socialaccount.providers.openid_connect.provider import OpenIDConnectProvider
 
 from plana.apps.history.models import History
+from plana.apps.users.adapter import resolve_oidc_target
 from plana.apps.users.models import User
 from plana.apps.users.serializers.user import CustomCASDataRegisterSerializer
 from plana.libs.mail_template.models import MailTemplate
@@ -25,46 +28,96 @@ class CASOpenIDConnectAdapter(OpenIDConnectProvider.oauth2_adapter_class):
         super().__init__(request, provider_id="cas")
 
 
-class PKCEOAuth2Client(OAuth2Client):
-    """OAuth2 client that forwards the PKCE ``code_verifier`` to the token endpoint.
+class OidcJwtCallbackView(APIView):
+    """Generate user JWT at the end of the OIDC login workflow and set it as a cookie in response."""
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [IsAuthenticated]
 
-    dj-rest-auth's ``SocialLoginSerializer`` only passes the authorization
-    ``code`` to ``get_access_token()`` and silently drops the ``code_verifier``
-    sent by the frontend. When CAS is configured with PKCE, the token exchange
-    fails (``invalid_grant``) because the verifier is missing. This client
-    recovers the verifier from the request body and forwards it to CAS.
-    """
+    def get(self, request, *args, **kwargs):
+        target_url = request.session.pop("oidc_final_target", None) or settings.FRONTEND_BASE_URL
+        kind = request.session.pop("oidc_target_kind", "front")
 
-    def get_access_token(self, code, pkce_code_verifier=None, extra_data=None):
-        if pkce_code_verifier is None:
-            pkce_code_verifier = self._extract_code_verifier()
-        return super().get_access_token(
-            code, pkce_code_verifier=pkce_code_verifier, extra_data=extra_data
+        if not request.user.is_authenticated:
+            return redirect("/admin/login/" if kind == "admin" else settings.FRONTEND_BASE_URL)
+
+        if kind == "admin":
+            return redirect(target_url if request.user.is_staff else "/admin/login/")
+
+        refresh = RefreshToken.for_user(request.user)
+        response = redirect(target_url)
+        kwargs = {
+            "httponly": True,
+            "samesite": "None",
+            "secure": True,
+            "path": "/",
+        }
+
+        response.set_cookie(
+            key="access_token",
+            value=str(refresh.access_token),
+            max_age=int(settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"].total_seconds()),
+            **kwargs
+        )
+        response.set_cookie(
+            key="refresh_token",
+            value=str(refresh),
+            max_age=int(settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()),
+            **kwargs
         )
 
-    def _extract_code_verifier(self):
-        """Read ``code_verifier`` from the JSON request body (sent by the frontend)."""
-        try:
-            payload = json.loads(self.request.body) if self.request.body else {}
-        except (ValueError, TypeError):
-            return None
-        if isinstance(payload, dict):
-            return payload.get("code_verifier")
-        return None
+        return response
 
 
-class OIDCLogin(SocialLoginView):
-    """
-    /users/auth/cas/login/ route.
+#class PKCEOAuth2Client(OAuth2Client):
+#    """OAuth2 client that forwards the PKCE ``code_verifier`` to the token endpoint.
+#
+#    dj-rest-auth's ``SocialLoginSerializer`` only passes the authorization
+#    ``code`` to ``get_access_token()`` and silently drops the ``code_verifier``
+#    sent by the frontend. When CAS is configured with PKCE, the token exchange
+#    fails (``invalid_grant``) because the verifier is missing. This client
+#    recovers the verifier from the request body and forwards it to CAS.
+#    """
+#
+#    def get_access_token(self, code, pkce_code_verifier=None, extra_data=None):
+#        if pkce_code_verifier is None:
+#            pkce_code_verifier = self._extract_code_verifier()
+#        return super().get_access_token(
+#            code, pkce_code_verifier=pkce_code_verifier, extra_data=extra_data
+#        )
+#
+#    def _extract_code_verifier(self):
+#        """Read ``code_verifier`` from the JSON request body (sent by the frontend)."""
+#        try:
+#            payload = json.loads(self.request.body) if self.request.body else {}
+#        except (ValueError, TypeError):
+#            return None
+#        if isinstance(payload, dict):
+#            return payload.get("code_verifier")
+#        return None
 
-    POST : Authenticates a user through CAS with django-allauth-cas and dj-rest-auth.
-    """
 
-    adapter_class = CASOpenIDConnectAdapter
-    callback_url = "http://localhost:8000/"
-    client_class = PKCEOAuth2Client
-    # client_class = OAuth2Client
+#class OIDCLogin(SocialLoginView):
+#    """
+#    /users/auth/cas/login/ route.
+#
+#    POST : Authenticates a user through CAS with django-allauth-cas and dj-rest-auth.
+#    """
+#
+#    adapter_class = CASOpenIDConnectAdapter
+#    callback_url = "http://localhost:8000/"
+#    client_class = PKCEOAuth2Client
+#    # client_class = OAuth2Client
 
+#class OidcLogoutView(View):
+#    def get(self, request):
+#        raw_next = request.GET.get("next") or ""
+#        target_url, _ = _safe_redirect_target(raw_next, request)
+#        logout(request)
+#
+#        response = redirect(target_url)
+#        response.delete_cookie("access_token")
+#        response.delete_cookie("refresh_token")
+#        return response
 
 class OIDCLogout(LogoutView):
     """
