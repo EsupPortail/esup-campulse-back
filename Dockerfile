@@ -23,11 +23,14 @@ RUN set -ex \
     # Weasyprint dependencies
         libpango-1.0-0 \
         libpangoft2-1.0-0 \
+    # Fonts
+        fonts-liberation \
+        fonts-noto-core \
     && localedef -i fr_FR -c -f UTF-8 -A /usr/share/locale/locale.alias fr_FR.UTF-8 \
     && ln -fs /usr/share/zoneinfo/Europe/Paris /etc/localtime \
     && dpkg-reconfigure --frontend noninteractive tzdata \
     && pip install -U pip uwsgi \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
+    && apt-get clean && rm -rf /var/lib/apt/lists/* && fc-cache -f -v
 
 ENV LANG fr_FR.UTF-8
 
