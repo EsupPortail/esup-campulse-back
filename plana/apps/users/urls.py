@@ -8,7 +8,7 @@ from .views.association_user import (
     AssociationUserRetrieve,
     AssociationUserUpdateDestroy,
 )
-from .views.cas import CASDataRegisterView, OidcLogoutView, OidcJwtCallbackView
+from .views.cas import CASDataRegisterView, OidcLogoutView, OidcJwtCallbackView, CookieTokenRefreshView
 from .views.external import ExternalUserList
 from .views.group_institution_fund_user import (
     GroupInstitutionFundUserDestroy,
@@ -30,6 +30,8 @@ urlpatterns = [
     path("<int:pk>", UserRetrieveUpdateDestroy.as_view(), name="user_detail"),
     path('accounts/', include('allauth.urls')),
     path("auth/oidc/login/complete/", OidcJwtCallbackView.as_view(), name="oidc_jwt_callback"),
+    path("auth/oidc/logout/", OidcLogoutView.as_view(), name="oidc_logout"),
+    path("auth/token/refresh/", CookieTokenRefreshView.as_view(), name="jwt_token_refresh"),
     path("auth/user/", UserAuthView.as_view(), name="rest_user_details"),
     path("auth/registration/", RegisterView.as_view(), name="rest_user_registration"),
     path("auth/registration/cas/", CASDataRegisterView.as_view(), name="rest_user_registration_cas_data"),

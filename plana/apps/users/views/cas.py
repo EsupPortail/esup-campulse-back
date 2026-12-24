@@ -1,17 +1,19 @@
 """Special views dedicated to CAS login and operations."""
 from urllib.parse import urlsplit
 
-from dj_rest_auth.views import LogoutView
 from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.sites.shortcuts import get_current_site
 from django.db import transaction
 from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
-from rest_framework import exceptions, generics, permissions
+from rest_framework import exceptions, generics, permissions, status
 from rest_framework.authentication import SessionAuthentication
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.response import Response
+from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
 from rest_framework.views import APIView
 
 from allauth.socialaccount.providers.openid_connect.provider import OpenIDConnectProvider
@@ -22,6 +24,16 @@ from plana.apps.users.serializers.user import CustomCASDataRegisterSerializer
 from plana.apps.users.utils import target_origin
 from plana.libs.mail_template.models import MailTemplate
 from plana.utils import send_mail
+
+
+def _delete_jwt_cookies(response):
+    """Deletes JWT cookies in response"""
+    cookie_kwargs = {
+        "path": "/",
+        "samesite": "None",
+    }
+    for name in ("access_token", "refresh_token"):
+        response.delete_cookie(name, **cookie_kwargs)
 
 
 class CASOpenIDConnectAdapter(OpenIDConnectProvider.oauth2_adapter_class):
@@ -70,6 +82,71 @@ class OidcJwtCallbackView(APIView):
         return response
 
 
+class OidcLogoutView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        raw_refresh = request.COOKIES.get("refresh_token")
+        if raw_refresh:
+            try:
+                RefreshToken(raw_refresh).blacklist()
+            except (TokenError, AttributeError):
+                # Ignore if already expired / not valid
+                pass
+
+        if request.user.is_authenticated:
+            logout(request)
+
+        response = Response({"detail": "Logged out."}, status=200)
+        _delete_jwt_cookies(response)
+        return response
+
+
+class CookieTokenRefreshView(TokenRefreshView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        refresh_token = request.COOKIES.get("refresh_token")
+        if not refresh_token:
+            return Response({"detail": "Refresh token cookie missing."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        serializer = self.get_serializer(data={"refresh": refresh_token})
+        try:
+            serializer.is_valid(raise_exception=True)
+        except (TokenError, InvalidToken):
+            response = Response({"detail": "Invalid or expired refresh token."}, status=status.HTTP_401_UNAUTHORIZED)
+            _delete_jwt_cookies(response)
+            return response
+
+        access_token = serializer.validated_data["access"]
+        response = Response({"detail": "Token refreshed."}, status=status.HTTP_200_OK)
+
+        kwargs = {
+            "httponly": True,
+            "samesite": "None",
+            "secure": True,
+            "path": "/",
+        }
+
+        response.set_cookie(
+            key="access_token",
+            value=access_token,
+            max_age=int(settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"].total_seconds()),
+            **kwargs
+        )
+
+        # If ROTATE_REFRESH_TOKENS=True in SIMPLE_JWT, a new refresh is returned
+        new_refresh = serializer.validated_data.get("refresh")
+        if new_refresh:
+            response.set_cookie(
+                key="refresh_token",
+                value=new_refresh,
+                max_age=int(settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()),
+                **kwargs
+            )
+
+        return response
+
 #class PKCEOAuth2Client(OAuth2Client):
 #    """OAuth2 client that forwards the PKCE ``code_verifier`` to the token endpoint.
 #
@@ -96,40 +173,6 @@ class OidcJwtCallbackView(APIView):
 #        if isinstance(payload, dict):
 #            return payload.get("code_verifier")
 #        return None
-
-
-#class OIDCLogin(SocialLoginView):
-#    """
-#    /users/auth/cas/login/ route.
-#
-#    POST : Authenticates a user through CAS with django-allauth-cas and dj-rest-auth.
-#    """
-#
-#    adapter_class = CASOpenIDConnectAdapter
-#    callback_url = "http://localhost:8000/"
-#    client_class = PKCEOAuth2Client
-#    # client_class = OAuth2Client
-
-#class OidcLogoutView(View):
-#    def get(self, request):
-#        raw_next = request.GET.get("next") or ""
-#        target_url, _ = _safe_redirect_target(raw_next, request)
-#        logout(request)
-#
-#        response = redirect(target_url)
-#        response.delete_cookie("access_token")
-#        response.delete_cookie("refresh_token")
-#        return response
-
-class OIDCLogout(LogoutView):
-    """
-    /users/auth/cas/logout/ route.
-
-    GET : Logs out a user authenticated with CAS out.
-
-    POST : Logs out a user authenticated with CAS out.
-    """
-    pass
 
 
 class CASDataRegisterView(generics.UpdateAPIView):
