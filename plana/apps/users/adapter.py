@@ -1,6 +1,5 @@
 """Links the CAS provider to the CAS views."""
 import re
-from urllib.parse import urlparse, urljoin, urlsplit
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
@@ -8,11 +7,9 @@ from django.conf import settings
 from django.contrib.sites.shortcuts import get_current_site
 
 from plana.apps.users.models.user import User
+from plana.apps.users.utils import resolve_target
 from plana.libs.mail_template.models import MailTemplate
 from plana.utils import send_mail
-
-from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
 
 
 class PlanAAdapter(DefaultAccountAdapter):
@@ -72,6 +69,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
         if not email:
             return
 
+        raw_next = sociallogin.state.get("next") or request.GET.get("next") or ""
+        request.session["oidc_target"] = resolve_target(raw_next, request)
         try:
             existing_user = User.objects.get(email__iexact=email)
             sociallogin.connect(request, existing_user)

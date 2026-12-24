@@ -67,11 +67,9 @@ REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = [
 # Authentication #
 ##################
 
-SIMPLE_JWT = {
-    "ALGORITHM": "HS256",
-    "SIGNING_KEY": settings.SECRET_KEY,
-    "VERIFYING_KEY": "",
-}
+SIMPLE_JWT["ALGORITHM"] = "HS256"
+SIMPLE_JWT["SIGNING_KEY"] = settings.SECRET_KEY
+SIMPLE_JWT["VERIFYING_KEY"] = ""
 
 REST_AUTH["JWT_AUTH_COOKIE"] = "plana-auth"
 REST_AUTH["JWT_AUTH_REFRESH_COOKIE"] = "plana-refresh-auth"

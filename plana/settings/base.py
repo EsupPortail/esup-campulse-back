@@ -592,8 +592,8 @@ SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 
 # Final redirect for JWT Cookies
-LOGIN_REDIRECT_URL = "/users/auth/oidc/complete/"
-SOCIALACCOUNT_LOGIN_REDIRECT_URL = "/users/auth/oidc/complete/"
+LOGIN_REDIRECT_URL = "/users/auth/oidc/login/complete/"
+SOCIALACCOUNT_LOGIN_REDIRECT_URL = "/users/auth/oidc/login/complete/"
 
 # Session cookies setting
 SESSION_COOKIE_SECURE = False

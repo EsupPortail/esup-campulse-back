@@ -1,4 +1,5 @@
 """Special views dedicated to CAS login and operations."""
+from urllib.parse import urlsplit
 
 from dj_rest_auth.views import LogoutView
 from django.conf import settings
@@ -16,9 +17,9 @@ from rest_framework.views import APIView
 from allauth.socialaccount.providers.openid_connect.provider import OpenIDConnectProvider
 
 from plana.apps.history.models import History
-from plana.apps.users.adapter import resolve_oidc_target
 from plana.apps.users.models import User
 from plana.apps.users.serializers.user import CustomCASDataRegisterSerializer
+from plana.apps.users.utils import target_origin
 from plana.libs.mail_template.models import MailTemplate
 from plana.utils import send_mail
 
@@ -34,17 +35,18 @@ class OidcJwtCallbackView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
-        target_url = request.session.pop("oidc_final_target", None) or settings.FRONTEND_BASE_URL
-        kind = request.session.pop("oidc_target_kind", "front")
+        front = settings.FRONTEND_BASE_URL.rstrip("/")
+        target = request.session.pop("oidc_target", None) or f"{front}/login"
+        req_origin = f"{request.scheme}://{request.get_host()}".lower()
+        is_admin = target_origin(target) == req_origin and urlsplit(target).path.startswith("/admin/")
 
         if not request.user.is_authenticated:
-            return redirect("/admin/login/" if kind == "admin" else settings.FRONTEND_BASE_URL)
-
-        if kind == "admin":
-            return redirect(target_url if request.user.is_staff else "/admin/login/")
+            return redirect("/admin/login/" if is_admin else f"{front}/login")
+        if is_admin:
+            return redirect(target if request.user.is_staff else "/admin/login/")
 
         refresh = RefreshToken.for_user(request.user)
-        response = redirect(target_url)
+        response = redirect(target)
         kwargs = {
             "httponly": True,
             "samesite": "None",
